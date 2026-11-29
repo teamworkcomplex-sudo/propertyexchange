@@ -9,7 +9,32 @@ const sharp = require("sharp");
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = "https://teamworkcomplex-sudo.github.io/propertyexchange";
 const AUCTION = SITE + "/auction/";
+const WHATSAPP_E164 = "923458514492";
+const CALL_TEL = "03458514492";
+const CALL_DISPLAY = "0345-8514492";
+const WA_GENERAL = "Hello Team Work Complex, I want to ask about a property on your exchange auction.";
 const PROJECT = "property-auctions";
+
+/* Applied only while Firestore still has the known bad value, so a later admin edit is kept. */
+const TYPE_FIXES = {
+  nIgPNIEvhKAUzUzsTrXk: { from: /^house$/i, to: "Plot" }
+};
+const END_FIXES = {
+  nIgPNIEvhKAUzUzsTrXk: { fromPrefix: "2026-12-19T00:59:00", to: "2026-12-19T16:00:00Z" },
+  "4j4MXAqW20prTsIHUqdp": { fromPrefix: "2027-01-22T22:36:00", to: "2027-01-23T16:00:00Z" }
+};
+
+function applyRepoFixes(prop) {
+  const typeFix = TYPE_FIXES[prop.id];
+  if (typeFix && typeFix.from.test(String(prop.type || "").trim())) prop.type = typeFix.to;
+  const endFix = END_FIXES[prop.id];
+  if (endFix && String(prop.endsAt || "").startsWith(endFix.fromPrefix)) prop.endsAt = endFix.to;
+  return prop;
+}
+
+function waHref(text) {
+  return "https://wa.me/" + WHATSAPP_E164 + "?text=" + encodeURIComponent(text || WA_GENERAL);
+}
 const LIST_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/properties`;
 const PUBLIC_KEYS = ["title", "city", "size", "type", "exchangeWanted", "minBid", "increment", "endsAt", "status", "youtubeUrl", "currentHighest", "art"];
 
@@ -77,11 +102,19 @@ function formatPKR(n) {
 function formatDate(iso) {
   const ms = Date.parse(iso || "");
   if (!ms) return "";
-  return new Intl.DateTimeFormat("en-PK", {
+  const parts = new Intl.DateTimeFormat("en-PK", {
     timeZone: "Asia/Karachi",
-    day: "2-digit", month: "short", year: "numeric",
-    hour: "numeric", minute: "2-digit", hour12: true
-  }).format(new Date(ms)) + " PKT";
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true
+  }).formatToParts(new Date(ms));
+  const get = (type) => (parts.find((p) => p.type === type) || {}).value || "";
+  const period = get("dayPeriod").replace(/\s/g, "").toUpperCase();
+  return get("weekday") + ", " + get("day") + " " + get("month") + " " + get("year") + ", " + get("hour") + ":" + get("minute") + " " + period + " PKT";
 }
 
 function statusLabel(prop) {
@@ -221,21 +254,22 @@ function pageHtml(prop, image, others) {
   const video = youtubeUrl(prop.youtubeUrl);
   const status = statusLabel(prop);
   const city = cleanLabel(prop.city);
+  const inquire = "Hello Team Work Complex, I am interested in \"" + heading + "\" (" +
+    [cleanLabel(prop.size), cleanLabel(prop.type), city].filter(Boolean).join(", ") +
+    "). Please share the details.";
   const endDay = String(prop.endsAt || "").slice(0, 10);
   const price = String(Math.round(Number(prop.minBid) || 0));
   const availability = (status === "Ended" || status === "Closed")
     ? "https://schema.org/SoldOut"
     : "https://schema.org/InStock";
-  const homeUrl = SITE + "/";
   const ld = {
     "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Home", item: homeUrl },
-          { "@type": "ListItem", position: 2, name: "Auctions", item: AUCTION },
-          { "@type": "ListItem", position: 3, name: heading, item: pageUrl }
+          { "@type": "ListItem", position: 1, name: "Home", item: AUCTION },
+          { "@type": "ListItem", position: 2, name: heading, item: pageUrl }
         ]
       },
       {
@@ -317,6 +351,10 @@ function pageHtml(prop, image, others) {
     th { width: 38%; color: #5c6b7a; font-weight: 600; }
     a.btn { display: inline-block; margin: 18px 8px 0 0; background: #f4c430; color: #0b2545; font-weight: 700; text-decoration: none; padding: 12px 16px; border-radius: 12px; }
     a.btn.ghost { background: #fff; border: 1px solid #c9a227; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+    .actions a.btn { flex: 1 1 140px; margin: 0; text-align: center; min-height: 48px; box-sizing: border-box; }
+    a.btn.wa { background: #128C7E; color: #fff; }
+    a.btn.call { background: #0b2545; color: #fff; }
     .crumbs { font-size: .92rem; color: #5c6b7a; margin: 0 0 12px; }
     .crumbs a { color: #0b2545; font-weight: 700; text-decoration: none; }
     .others a { color: #0b2545; font-weight: 700; }
@@ -328,10 +366,14 @@ function pageHtml(prop, image, others) {
 </head>
 <body>
   <main>
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="${escapeHtml(homeUrl)}">Home</a> › <a href="${escapeHtml(AUCTION)}">Auctions</a> › <span>Property</span></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="${escapeHtml(AUCTION)}">Home</a> › <span>Property</span></nav>
     <p class="meta">Team Work Complex Pvt Ltd · Property exchange auction · Pakistan</p>
     <h1>${escapeHtml(heading)}</h1>
     <p class="meta">${escapeHtml([city, cleanLabel(prop.size), cleanLabel(prop.type)].filter(Boolean).join(" · "))}</p>
+    <div class="actions">
+      <a class="btn wa" href="${escapeHtml(waHref(inquire))}">WhatsApp</a>
+      <a class="btn call" href="tel:${CALL_TEL}">Call ${CALL_DISPLAY}</a>
+    </div>
     ${image ? `<p><img src="cover.jpg" alt="${escapeHtml(heading)}" width="${image.width}" height="${image.height}"></p>` : ""}
     <table>
       ${rows.map(([k, v]) => `<tr><th>${escapeHtml(k)}</th><td>${escapeHtml(cleanLabel(v))}</td></tr>`).join("\n      ")}
@@ -342,7 +384,7 @@ function pageHtml(prop, image, others) {
     <h2>Other live auctions</h2>
     ${others.length ? `<ul class="others">${others.map((item) => `<li><a href="${escapeHtml(pageUrlFor(item.id))}">${escapeHtml(cleanLabel(item.title) || "Property auction")}</a></li>`).join("")}</ul>` : `<p class="note">No other live auctions right now.</p>`}
     <p><a class="yt" href="https://www.youtube.com/@teamworkcomplexpvtltd" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF0000" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.5 31.5 0 0 0 0 12a31.5 31.5 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.5 31.5 0 0 0 24 12a31.5 31.5 0 0 0-.5-5.8z"/><path fill="#fff" d="M9.8 15.5v-7l6.2 3.5z"/></svg><span>Our YouTube Channel<small lang="ur">ہمارا یوٹیوب چینل</small></span></a></p>
-    <p class="note">Bids are placed in the auction app. Owner names, CNIC numbers and documents are not shown.</p>
+    <p class="note">Bids are placed in the auction app. Owner names, CNIC numbers and documents are not shown. No payment is taken on this website. Check registry papers in person before any token or transfer. <a href="${escapeHtml(AUCTION + "policy.html")}">Exchange &amp; Auction Policy</a></p>
   </main>
   <script>
     (function () {
@@ -378,7 +420,7 @@ async function main() {
   const docs = await listCollection(LIST_URL);
   const properties = [];
   for (const doc of docs) {
-    const prop = docFields(doc);
+    const prop = applyRepoFixes(docFields(doc));
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(prop.id)) continue;
     const photos = await listCollection(LIST_URL + "/" + encodeURIComponent(prop.id) + "/photos");
     const rows = photos.map((p) => ({
@@ -436,6 +478,7 @@ async function main() {
   const homeLast = dates.length ? dates[dates.length - 1] : new Date().toISOString().slice(0, 10);
   const urls = [
     { loc: AUCTION, lastmod: homeLast },
+    { loc: AUCTION + "policy.html", lastmod: homeLast },
     ...properties.map(({ prop }) => ({
       loc: pageUrlFor(prop.id),
       lastmod: (prop.updateTime || "").slice(0, 10) || homeLast
