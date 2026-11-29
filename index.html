@@ -34,9 +34,8 @@ Exchange-only marketplace: every listing is property-for-property
 
 Photos: up to 6 per listing, compressed in the browser (max 1200px,
 JPEG 0.7) and stored in localStorage as data URLs. Images are NEVER
-sent by email — only the photo count. Demo photos are free-licensed
-Unsplash images; any image that fails to load falls back to an inline
-SVG illustration.
+sent by email — only the photo count. The site does not ship demo
+listings. If a photo fails to load, an inline SVG illustration is used.
 
 Security note: this is a static site with no server. The owner signs in
 with Firebase Authentication (Google). Only a verified Google account on
@@ -237,6 +236,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
 .cta{background:linear-gradient(135deg,var(--p800),#7e22ce);color:#fff;border-radius:22px;padding:34px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;position:relative;overflow:hidden}
 .cta h2{margin:0 0 4px;font-size:1.5rem;color:#fff}
 .cta p{margin:0;color:#e6dbff}
+.auction-hero{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px}
+.auction-hero .btn{min-height:48px}
+.auction-hero-note{text-align:center;color:#ddd2fb;margin:14px auto 0;max-width:40rem;font-size:.98rem}
+.auction-hero-note a{color:#fff;font-weight:700;text-decoration:underline}
 
 /* results */
 .results{display:grid;grid-template-columns:290px 1fr;gap:24px;align-items:start}
@@ -404,6 +407,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
   .lb-btn{width:42px;height:42px;font-size:20px}
   .lb-prev{left:8px}.lb-next{right:8px}
   .thumbs-grid{grid-template-columns:repeat(2,1fr)}
+  .auction-hero{flex-direction:column;align-items:stretch}
 }
 </style>
 </head>
@@ -417,6 +421,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
     </a>
     <nav class="nav" id="mainNav" aria-label="Main">
       <a href="#home" data-nav="home">Home</a>
+      <a href="auction/">Auctions</a>
       <a href="#search" data-nav="search">Browse Exchanges</a>
       <a href="#compare" data-nav="compare">Compare<span class="count-pill hidden" id="compareCount">0</span></a>
       <a href="#my-listings" data-nav="my-listings" id="navMy" class="hidden">My Listings</a>
@@ -438,6 +443,12 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
         <span class="eyebrow"><i></i>Pakistan's property-for-property marketplace</span>
         <h1>Trade what you have for <span>what you want</span></h1>
         <p class="sub">Exchange houses, plots, shops, land and vehicles with owners across Pakistan. List what you have, say what you want, and connect directly.</p>
+        <div class="auction-hero">
+          <a class="btn btn-gold btn-lg" href="auction/">Open live auctions</a>
+          <a class="btn btn-wa btn-lg" href="https://wa.me/923458514492?text=Hello%20Team%20Work%20Complex%2C%20I%20want%20to%20ask%20about%20a%20property%20on%20your%20exchange%20auction." target="_blank" rel="noopener">WhatsApp</a>
+          <a class="btn btn-call btn-lg" href="tel:03458514492">Call 0345-8514492</a>
+        </div>
+        <p class="auction-hero-note">Live property auctions (boli) are open now. Ask on WhatsApp or by phone before you bid — no sign-in needed. <a href="auction/policy.html">Exchange &amp; Auction Policy</a></p>
       </div>
       <div class="search-shell">
         <div class="search-tabs"><span>⇄ Exchange</span></div>
@@ -493,7 +504,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
 
   <div class="wrap block" style="padding-top:0">
     <div class="block-head">
-      <div><span class="kicker">Fresh offers</span><h2>Featured listings</h2><p>The latest properties available for exchange.</p></div>
+      <div><span class="kicker">Owner listings</span><h2>Featured listings</h2><p>Properties owners have listed for exchange. Demo listings are not shown.</p></div>
       <a class="btn btn-ghost" href="#search" id="seeAll">View all listings →</a>
     </div>
     <div class="grid" id="featuredGrid"></div>
@@ -657,7 +668,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
           </div>
 
           <label class="field">WhatsApp number for this listing
-            <input id="fWhatsapp" inputmode="tel" placeholder="03xxxxxxxxx or 923xxxxxxxxx">
+            <input id="fWhatsapp" inputmode="tel" placeholder="0345-8514492">
           </label>
           <label class="field full">Description
             <textarea id="fDesc" rows="3" placeholder="Condition, documents, nearby landmarks…"></textarea>
@@ -831,12 +842,16 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
   <div class="wrap foot-grid">
     <div>
       <a class="logo" href="#home"><span class="logo-mark">⇄</span><span>Property Exchange</span></a>
-      <p>Pakistan’s property-for-property exchange platform for houses, plots, shops, land and vehicles.</p>
+      <p>Pakistan’s property-for-property exchange platform for houses, plots, shops, land and vehicles. Team Work Complex Pvt. Ltd.</p>
       <p>✉ <a style="display:inline" href="mailto:teamworkcomplex@gmail.com">teamworkcomplex@gmail.com</a></p>
+      <p>☎ <a style="display:inline" href="tel:03458514492">0345-8514492</a></p>
+      <p><a style="display:inline" href="https://wa.me/923458514492?text=Hello%20Team%20Work%20Complex%2C%20I%20want%20to%20ask%20about%20a%20property%20on%20your%20exchange%20auction." target="_blank" rel="noopener">WhatsApp 0345-8514492</a></p>
     </div>
     <div>
       <h4>Quick links</h4>
       <a href="#home">Home</a>
+      <a href="auction/">Live auctions</a>
+      <a href="auction/policy.html">Exchange &amp; Auction Policy</a>
       <a href="#search">Browse exchanges</a>
       <a href="#add">Add property</a>
       <a href="#compare">Compare</a>
@@ -866,7 +881,7 @@ const CONFIG = {
   OWNER_EMAIL: "teamworkcomplex@gmail.com",
   /* Free key from https://web3forms.com — leave the placeholder to skip sending */
   WEB3FORMS_ACCESS_KEY: "0cc6aa6e-b364-48b7-8aef-5593b450829e",
-  DEFAULT_WHATSAPP: "923000000000",
+  DEFAULT_WHATSAPP: "923458514492",
   MAX_COMPARE: 3
 };
 
@@ -939,10 +954,6 @@ const GROUPS = [
   { id:"others", label:"Other", cats:["other"], icon:"other" }
 ];
 const POPULAR_CITIES = ["Lahore","Karachi","Islamabad","Rawalpindi","Faisalabad","Multan","Peshawar","Quetta"];
-
-/* Free-licensed demo photos (Unsplash). Each URL was checked to return HTTP 200. */
-const U = id => "https://images.unsplash.com/photo-" + id + "?auto=format&fit=crop&w=1200&q=70";
-const SEED_VERSION = 3;
 
 /* ===== state ===== */
 let addLocation = null;
@@ -1070,84 +1081,30 @@ function mapsLink(loc){
 }
 
 /* ===== listings / leads ===== */
-function seedListings(){
-  const W = CONFIG.DEFAULT_WHATSAPP, now = Date.now(), d = 86400000, h = 3600000;
-  const base = { ownerId:"admin", ownerName:"Property Exchange", purpose:"exchange", whatsapp: W, seedVersion: SEED_VERSION };
-  return [
-    { id:"seed-8", title:"Modern 1 Kanal villa with pool", category:"house", city:"Karachi", area:"DHA Phase 8",
-      price:"9.5 crore", size:"1 kanal", beds:"6", baths:"7", furnish:"furnished",
-      amenities:["Parking","Security","Generator","Gas","Electricity"],
-      desc:"Contemporary design, private pool, double-height lounge and landscaped lawn.",
-      wantCategory:"house", wantCity:"Lahore", wantBudget:"Will pay difference", wantNotes:"Looking for a similar house in DHA or Gulberg, Lahore.",
-      photos:[U("1600596542815-ffad4c1539a9"),U("1600585154340-be6161a56a0c"),U("1600607687939-ce8a6c25118c"),U("1604014237800-1c9102c219da")],
-      createdAt: now-h },
-    { id:"seed-6", title:"Ground-floor shop, 280 sq ft, Top City", category:"shop", city:"Islamabad", area:"Top City",
-      price:"65 lakh", size:"280 sq ft", furnish:"unfurnished", amenities:["Parking","Security"],
-      desc:"Main boulevard frontage in a busy commercial block.",
-      wantCategory:"apartment", wantCity:"Islamabad", wantBudget:"", wantNotes:"A small apartment or a plot in exchange.",
-      photos:[U("1441986300917-64674bd600d8"),U("1555396273-367ea4eb4db5")], createdAt: now-h*2 },
-    { id:"seed-5", title:"Toyota RAV4 2021, single owner", category:"car", city:"Lahore", area:"Johar Town",
-      price:"1.1 crore", make:"Toyota", model:"RAV4", year:"2021", mileage:"35000",
-      desc:"Excellent condition, company-maintained, original documents.",
-      wantCategory:"plot", wantCity:"Lahore", wantBudget:"Up to 10 lakh difference", wantNotes:"Residential plot in a good society.",
-      photos:[U("1617469767053-d3b523a0b982")], createdAt: now-h*8 },
-    { id:"seed-7", title:"Family house with lawn, 10 Marla", category:"house", city:"Lahore", area:"Bahria Town",
-      price:"2.6 crore", size:"10 marla", beds:"5", baths:"5", furnish:"semi", amenities:["Parking","Park","Gas","Electricity"],
-      desc:"Corner-facing family home near the park and mosque.",
-      wantCategory:"house", wantCity:"Islamabad", wantBudget:"Equal value", wantNotes:"House in Islamabad, preferably in the G or F sectors.",
-      photos:[U("1570129477492-45c003edd2be"),U("1449844908441-8829872d2607"),U("1600607687939-ce8a6c25118c")], createdAt: now-h*14 },
-    { id:"seed-4", title:"5 Marla plot in Chakwal", category:"plot", city:"Chakwal", area:"Executive Town",
-      price:"25 lakh", size:"5 marla", amenities:[],
-      desc:"Plot close to the city, possession available.",
-      wantCategory:"shop", wantCity:"Chakwal", wantBudget:"", wantNotes:"Open to a shop in exchange.",
-      photos:[U("1500382017468-9049fed747ef")], createdAt: now-h*20 },
-    { id:"seed-3", title:"4 Marla double-unit house in H-13", category:"house", city:"Islamabad", area:"H-13",
-      price:"1.2 crore", size:"4 marla", beds:"3", baths:"3", furnish:"unfurnished",
-      amenities:["Parking","Boundary Wall","Gas","Electricity"],
-      desc:"Residential area, ready for a quick exchange.",
-      wantCategory:"plot", wantCity:"Islamabad", wantBudget:"", wantNotes:"A bigger plot in exchange; difference negotiable.",
-      photos:[U("1605276374104-dee2a0ed3cd6"),U("1628624747186-a941c476b7ef"),U("1604014237800-1c9102c219da")], createdAt: now-d },
-    { id:"seed-2", title:"40x80 plot in Hill View Housing", category:"plot", city:"Islamabad", area:"Hill View, Block A",
-      price:"1 crore", size:"40x80", amenities:["Corner"],
-      desc:"Residential plot in Block A.",
-      wantCategory:"apartment", wantCity:"Islamabad", wantBudget:"Equal or close value", wantNotes:"Looking for a 2-bed apartment.",
-      photos:[U("1518780664697-55e3ad937233"),U("1500382017468-9049fed747ef")], createdAt: now-d*2 },
-    { id:"seed-1", title:"2-bed apartment in F-17", category:"apartment", city:"Islamabad", area:"F-17",
-      price:"1.27 crore", size:"850 sq ft", beds:"2", baths:"2", furnish:"semi", amenities:["Parking","Lift","Generator"],
-      desc:"Third floor, ideal for a family.",
-      wantCategory:"house", wantCity:"Rawalpindi", wantBudget:"Ready to pay difference", wantNotes:"A small house or plot also considered.",
-      photos:[U("1560448204-e02f11c3d0e2"),U("1493809842364-78817add7ffb"),U("1507089947368-19c1da9775ae"),U("1556020685-ae41abfc9365")],
-      createdAt: now-d*3 }
-  ].map(x => Object.assign({}, base, x));
+function isDemoListing(x){
+  return !!(x && typeof x.id === "string" && /^seed-/.test(x.id));
 }
 
-/* Upgrade demo seeds and translate legacy Urdu fields in place (user listings keep their data). */
+/* Drop any cached demo inventory and translate legacy Urdu fields. Real listings stay. */
 function migrateListings(list){
   let changed = false;
-  const fresh = seedListings();
-  const hasOldSeeds = list.some(x => /^seed-/.test(x.id) && x.seedVersion !== SEED_VERSION);
-  if (hasOldSeeds) {
-    list = list.map(x => {
-      if (!/^seed-/.test(x.id) || x.seedVersion === SEED_VERSION) return x;
-      return fresh.find(f => f.id === x.id) || x;
-    });
-    fresh.forEach(f => { if (!list.some(x => x.id === f.id)) list.push(f); });
-    changed = true;
-  }
+  const next = [];
   list.forEach(x => {
+    if (isDemoListing(x)) { changed = true; return; }
     ["city","wantCity"].forEach(k => { const e = enCity(x[k]); if (e !== x[k]) { x[k] = e; changed = true; } });
     if (Array.isArray(x.amenities)) {
       const a = x.amenities.map(enAmenity);
       if (a.join("|") !== x.amenities.join("|")) { x.amenities = a; changed = true; }
     }
     if (x.purpose !== "exchange") { x.purpose = "exchange"; changed = true; }
+    next.push(x);
   });
-  return { list, changed };
+  return { list: next, changed };
 }
 
 function getListings(){
-  let list = load(KEYS.listings, null);
-  if (!list) { list = seedListings(); try { save(KEYS.listings, list); } catch(e){} return list; }
+  const list = load(KEYS.listings, null);
+  if (!Array.isArray(list)) return [];
   const m = migrateListings(list);
   if (m.changed) { try { save(KEYS.listings, m.list); } catch(e){} }
   return m.list;
@@ -1436,7 +1393,7 @@ function renderHome(){
   renderHomeStatic();
   const featured = all.slice().sort((a,b) => (b.createdAt||0) - (a.createdAt||0)).slice(0, 8);
   $("featuredGrid").innerHTML = featured.length ? featured.map(it => cardHtml(it)).join("") :
-    '<div class="empty">No listings yet. <a href="#add">Add the first one</a></div>';
+    '<div class="empty">No exchange listings are published yet. Real owner listings will appear here. <a href="auction/">See live auctions</a> or <a href="#add">list a property</a>.</div>';
 }
 
 /* ===== search / results ===== */
@@ -2409,8 +2366,7 @@ window.__PE__ = {
   getPhotoList(){ return photoList.slice(); },
   getLastNotify(){ return lastNotify; },
   getAddLocation(){ return addLocation; },
-  setAddLocation(loc){ addLocation = loc; },
-  seedListings
+  setAddLocation(loc){ addLocation = loc; }
 };
 </script>
 </body>
