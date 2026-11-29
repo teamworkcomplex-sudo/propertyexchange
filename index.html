@@ -16,7 +16,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%236d28d9%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2734%27 text-anchor=%27middle%27 fill=%27white%27%3E%E2%87%84%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@500;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
 <!--
 ======================================================================
 Property Exchange — single-file site for GitHub Pages (English, LTR)
@@ -240,6 +240,28 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
 .auction-hero .btn{min-height:48px}
 .auction-hero-note{text-align:center;color:#ddd2fb;margin:14px auto 0;max-width:40rem;font-size:.98rem}
 .auction-hero-note a{color:#fff;font-weight:700;text-decoration:underline}
+.nlh{display:grid;grid-template-columns:minmax(200px,280px) 1fr;align-items:start;background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--s2)}
+.nlh-visual{background:#14082e;display:flex;align-items:center;justify-content:center}
+.nlh-visual img{width:100%;height:auto;aspect-ratio:4/5;object-fit:contain;object-position:center;background:#14082e}
+.nlh-body{padding:22px 22px 20px;display:flex;flex-direction:column;gap:8px}
+.nlh-title{margin:0;font-size:1.45rem}
+.nlh-ur{font-family:"Noto Nastaliq Urdu","Noto Naskh Arabic","Noto Sans Arabic",serif;line-height:2.2;margin:0;color:var(--ink)}
+.nlh-headline{font-size:1.2rem;font-weight:700}
+.nlh-en,.nlh-loc{margin:0;color:var(--ink2);font-size:.95rem}
+.nlh-loc{color:var(--muted);font-size:.9rem}
+.nlh-plans{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.nlh-plan{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--p50)}
+.nlh-plan b{display:block;color:var(--p800);font-family:var(--display)}
+.nlh-plan > span{color:var(--muted);font-size:.82rem}
+.nlh-plan dl{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;margin:8px 0 0;font-size:.86rem}
+.nlh-plan dt{color:var(--muted)}
+.nlh-plan dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.nlh-plan .nlh-ur{font-size:.95rem;margin-top:8px}
+.nlh-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.nlh-actions .btn{min-height:46px}
+.nlh-brand{margin:4px 0 0;font-size:.86rem;color:var(--muted)}
+.nlh-brand b{color:var(--ink)}
+.nlh-brand .nlh-ur{font-size:1rem}
 
 /* results */
 .results{display:grid;grid-template-columns:290px 1fr;gap:24px;align-items:start}
@@ -394,6 +416,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
   .gallery{height:auto;grid-template-columns:1fr;grid-template-rows:none}
   .gallery .g0{grid-row:auto;aspect-ratio:4/3}
   .gallery .g:not(.g0){display:none}
+  .nlh{grid-template-columns:1fr}
+  .nlh-visual img{width:min(100%,420px);margin-inline:auto}
 }
 @media (max-width:540px){
   body{font-size:14.5px}
@@ -408,6 +432,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
   .lb-prev{left:8px}.lb-next{right:8px}
   .thumbs-grid{grid-template-columns:repeat(2,1fr)}
   .auction-hero{flex-direction:column;align-items:stretch}
+  .nlh-plans{grid-template-columns:1fr}
+  .nlh-body{padding:18px 16px 16px}
 }
 </style>
 </head>
@@ -500,6 +526,60 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
     <div class="block-head"><div><span class="kicker">Locations</span><h2>Popular cities</h2><p>See exchange offers in your city.</p></div></div>
     <div class="cities" id="cityGrid"></div>
     <div class="city-chips" id="cityChips"></div>
+  </div>
+
+  <div class="wrap block" style="padding-top:0">
+    <div class="block-head">
+      <div>
+        <span class="kicker">Booking open · Islamabad</span>
+        <h2>New Lands House</h2>
+        <p>Shah Allah Ditta, near D-12. A featured flat offer from Team Work Complex Pvt. Ltd.</p>
+      </div>
+      <a class="btn btn-ghost" href="auction/#new-lands-house">View on auctions →</a>
+    </div>
+    <article class="nlh" aria-labelledby="nlh-title">
+      <div class="nlh-visual">
+        <img src="auction/ads/new-lands-house.jpg" width="1080" height="1350" alt="New Lands House booking poster for Shah Allah Ditta, Islamabad, near D-12. 1-BHK 625 sq ft totals PKR 57 lakh with PKR 20 lakh down. 2-BHK 1,250 sq ft totals PKR 1.14 crore with PKR 40 lakh down. Monthly plans for 24 months, from PKR 50,000. Team Work Complex Pvt. Ltd." />
+      </div>
+      <div class="nlh-body">
+        <h3 class="nlh-title" id="nlh-title">New Lands House</h3>
+        <p class="nlh-ur" lang="ur" dir="rtl">شاہ اللہ دتہ، اسلام آباد (D-12 کے قریب)</p>
+        <p class="nlh-loc">Shah Allah Ditta, Islamabad (near D-12)</p>
+        <p class="nlh-ur nlh-headline" lang="ur" dir="rtl">اسلام آباد میں اپنا فلیٹ صرف 50,000 روپے ماہانہ قسط پر!</p>
+        <p class="nlh-en">Your own flat in Islamabad on a monthly installment of PKR 50,000.</p>
+        <p class="nlh-ur" lang="ur" dir="rtl">گرے اسٹرکچر مکمل ہے، فنشنگ جاری ہے اور ہر فلیٹ کی الگ رجسٹری دستیاب ہے۔</p>
+        <p class="nlh-en">Gray structure is complete, finishing is underway, and each flat has its own individual registry.</p>
+        <div class="nlh-plans">
+          <article class="nlh-plan">
+            <b>1-BHK</b>
+            <span>625 sq ft</span>
+            <dl>
+              <dt>Total</dt><dd>PKR 57 Lakh</dd>
+              <dt>Down payment</dt><dd>PKR 20 Lakh</dd>
+              <dt>Monthly · 24 months</dt><dd>PKR 50,000</dd>
+            </dl>
+            <p class="nlh-ur" lang="ur" dir="rtl">کل 57 لاکھ · 20 لاکھ ڈاؤن · 50,000 ماہانہ (24 ماہ)</p>
+          </article>
+          <article class="nlh-plan">
+            <b>2-BHK</b>
+            <span>1,250 sq ft</span>
+            <dl>
+              <dt>Total</dt><dd>PKR 1.14 Crore</dd>
+              <dt>Down payment</dt><dd>PKR 40 Lakh</dd>
+              <dt>Monthly · 24 months</dt><dd>PKR 1 Lakh</dd>
+            </dl>
+            <p class="nlh-ur" lang="ur" dir="rtl">کل 1.14 کروڑ · 40 لاکھ ڈاؤن · 1 لاکھ ماہانہ (24 ماہ)</p>
+          </article>
+        </div>
+        <div class="nlh-actions">
+          <a class="btn btn-wa" href="https://wa.me/923458514492" target="_blank" rel="noopener">WhatsApp 0345-8514492</a>
+          <a class="btn btn-call" href="tel:+923458514492">Call 0345-8514492</a>
+          <a class="btn btn-call" href="tel:+92515402683">Call 051-5402683</a>
+          <a class="btn btn-gold" href="auction/#new-lands-house">Full offer on auctions</a>
+        </div>
+        <p class="nlh-brand"><b>Team Work Complex Pvt. Ltd.</b> <span class="nlh-ur" lang="ur" dir="rtl">نئی جائیداد، نیا سفر</span></p>
+      </div>
+    </article>
   </div>
 
   <div class="wrap block" style="padding-top:0">

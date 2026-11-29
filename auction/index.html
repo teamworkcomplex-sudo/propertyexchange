@@ -8,6 +8,9 @@
   <meta name="description" id="meta-desc" content="Weekly property exchange auctions (boli) across Pakistan by Team Work Complex Pvt Ltd. See listings, place a bid, and offer a property in exchange." />
   <meta name="google-site-verification" content="zUmMqPrVD5PHetSSBmcWfouUjO8f7nYfXQgYIMKvxcE" />
   <link rel="canonical" href="https://teamworkcomplex-sudo.github.io/propertyexchange/auction/" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="icon" href="favicon.png" type="image/png" />
   <link rel="apple-touch-icon" href="icon-192.png" sizes="192x192" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -227,6 +230,61 @@
     .hidden { display: none !important; }
     .footer-note { font-size: 11px; color: var(--muted); text-align: center; margin-top: 18px; line-height: 1.5; }
     .footer-note a { color: var(--navy); font-weight: 800; }
+    .promo-slot { padding: 14px 14px 0; }
+    .promo-slot[hidden] { display: none !important; }
+    .promo {
+      background: linear-gradient(180deg, #1a0b3d 0%, #2a1460 48%, #3d1d78 100%);
+      color: #fff; border-radius: var(--radius); overflow: hidden;
+      box-shadow: var(--shadow); border: 1px solid rgba(244, 196, 48, .5);
+      scroll-margin-top: 180px;
+    }
+    .promo-kicker {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      padding: 12px 12px 8px; font-size: 11px; font-weight: 800;
+      letter-spacing: .06em; text-transform: uppercase; color: var(--gold);
+    }
+    .promo-kicker span { background: rgba(244, 196, 48, .16); border-radius: 999px; padding: 4px 8px; white-space: nowrap; }
+    .promo-poster-wrap {
+      margin: 0 10px; border-radius: 12px; overflow: hidden;
+      background: #12082a; border: 1px solid rgba(244, 196, 48, .4);
+    }
+    .promo-poster {
+      width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: contain;
+      object-position: center; background: #12082a; display: block;
+    }
+    .promo-body { padding: 14px 14px 16px; }
+    .promo-project { font-size: 18px; font-weight: 800; letter-spacing: -.02em; margin: 0 0 4px; }
+    .promo-ur {
+      font-family: "Noto Nastaliq Urdu", "Noto Naskh Arabic", "Noto Sans Arabic", serif;
+      line-height: 2.2; margin: 0 0 6px; color: #f7f1ff;
+    }
+    .promo-headline { font-size: 22px; font-weight: 700; }
+    .promo-highlights { font-size: 16px; }
+    .promo-loc { font-size: 17px; }
+    .promo-en { margin: 0 0 10px; font-size: 13px; color: #e4d7fb; line-height: 1.45; }
+    .promo-plans { display: grid; gap: 8px; }
+    .promo-plan {
+      background: rgba(255, 255, 255, .08); border: 1px solid rgba(244, 196, 48, .28);
+      border-radius: 12px; padding: 10px 12px;
+    }
+    .promo-plan-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .promo-plan-head b { font-size: 15px; color: var(--gold); }
+    .promo-plan-head span { font-size: 12px; color: #eadfff; font-variant-numeric: tabular-nums; }
+    .promo-plan dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 8px 0 0; font-size: 13px; }
+    .promo-plan dt { color: #d4c4ee; }
+    .promo-plan dd {
+      margin: 0; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums;
+      direction: ltr; unicode-bidi: isolate;
+    }
+    .promo-plan-ur { font-size: 14px; margin: 8px 0 0; color: #fff; }
+    .promo-ctas { display: grid; gap: 8px; margin-top: 12px; }
+    .promo-ctas .btn { text-decoration: none; min-height: 48px; }
+    .promo-calls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .promo-call { flex-direction: column; gap: 1px; line-height: 1.15; padding: 8px 6px; font-size: 13px; }
+    .promo-call span { font-size: 11px; font-weight: 700; }
+    .promo-brand { margin: 12px 0 0; text-align: center; font-size: 12px; color: #eadfff; line-height: 1.7; }
+    .promo-brand b { display: block; color: #fff; font-size: 13px; }
+    .promo-brand .promo-ur { display: block; font-size: 15px; margin: 2px 0 0; }
   </style>
 </head>
 <body>
@@ -248,6 +306,51 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF0000" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.5 31.5 0 0 0 0 12a31.5 31.5 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.5 31.5 0 0 0 24 12a31.5 31.5 0 0 0-.5-5.8z"/><path fill="#fff" d="M9.8 15.5v-7l6.2 3.5z"/></svg>
         <span>Our YouTube Channel<small lang="ur">ہمارا یوٹیوب چینل</small></span>
       </a>
+    </div>
+    <div class="promo-slot" id="new-lands-slot">
+      <section class="promo" id="new-lands-house" aria-labelledby="new-lands-title">
+        <div class="promo-kicker"><span>Featured offer</span><span>Booking open · Islamabad</span></div>
+        <div class="promo-poster-wrap">
+          <img class="promo-poster" src="ads/new-lands-house.jpg" width="1080" height="1350" alt="New Lands House booking poster for Shah Allah Ditta, Islamabad, near D-12. 1-BHK 625 sq ft totals PKR 57 lakh with PKR 20 lakh down. 2-BHK 1,250 sq ft totals PKR 1.14 crore with PKR 40 lakh down. Monthly plans for 24 months, from PKR 50,000. Team Work Complex Pvt. Ltd." />
+        </div>
+        <div class="promo-body">
+          <p class="promo-project">New Lands House</p>
+          <p class="promo-ur promo-loc" lang="ur" dir="rtl">شاہ اللہ دتہ، اسلام آباد (D-12 کے قریب)</p>
+          <p class="promo-en">Shah Allah Ditta, Islamabad (near D-12)</p>
+          <h2 class="promo-ur promo-headline" id="new-lands-title" lang="ur" dir="rtl">اسلام آباد میں اپنا فلیٹ صرف 50,000 روپے ماہانہ قسط پر!</h2>
+          <p class="promo-en">Your own flat in Islamabad on a monthly installment of PKR 50,000.</p>
+          <p class="promo-ur promo-highlights" lang="ur" dir="rtl">گرے اسٹرکچر مکمل ہے، فنشنگ جاری ہے اور ہر فلیٹ کی الگ رجسٹری دستیاب ہے۔</p>
+          <p class="promo-en">Gray structure is complete, finishing is underway, and each flat has its own individual registry.</p>
+          <div class="promo-plans">
+            <article class="promo-plan">
+              <div class="promo-plan-head"><b>1-BHK</b><span>625 sq ft</span></div>
+              <dl>
+                <dt>Total</dt><dd>PKR 57 Lakh</dd>
+                <dt>Down payment</dt><dd>PKR 20 Lakh</dd>
+                <dt>Monthly · 24 months</dt><dd>PKR 50,000</dd>
+              </dl>
+              <p class="promo-ur promo-plan-ur" lang="ur" dir="rtl">کل 57 لاکھ · 20 لاکھ ڈاؤن · 50,000 ماہانہ (24 ماہ)</p>
+            </article>
+            <article class="promo-plan">
+              <div class="promo-plan-head"><b>2-BHK</b><span>1,250 sq ft</span></div>
+              <dl>
+                <dt>Total</dt><dd>PKR 1.14 Crore</dd>
+                <dt>Down payment</dt><dd>PKR 40 Lakh</dd>
+                <dt>Monthly · 24 months</dt><dd>PKR 1 Lakh</dd>
+              </dl>
+              <p class="promo-ur promo-plan-ur" lang="ur" dir="rtl">کل 1.14 کروڑ · 40 لاکھ ڈاؤن · 1 لاکھ ماہانہ (24 ماہ)</p>
+            </article>
+          </div>
+          <div class="promo-ctas">
+            <a class="btn wa" href="https://wa.me/923458514492" target="_blank" rel="noopener">WhatsApp · 0345-8514492</a>
+            <div class="promo-calls">
+              <a class="btn call promo-call" href="tel:+923458514492"><span>Call</span>0345-8514492</a>
+              <a class="btn call promo-call" href="tel:+92515402683"><span>Call</span>051-5402683</a>
+            </div>
+          </div>
+          <p class="promo-brand"><b>Team Work Complex Pvt. Ltd.</b><span class="promo-ur" lang="ur" dir="rtl">نئی جائیداد، نیا سفر</span></p>
+        </div>
+      </section>
     </div>
     <main class="main" id="main"><!-- static-auctions:start -->
 <section class="static-auctions" aria-label="Live auctions"><h2>Live property auctions in Pakistan</h2>
@@ -1198,17 +1301,34 @@
     startTick();
   }
 
+  function syncFeaturedPromo() {
+    const slot = document.getElementById("new-lands-slot");
+    if (!slot) return;
+    const onHome = route().name === "home";
+    slot.hidden = !onHome;
+    const raw = (location.hash || "").replace(/^#/, "");
+    const anchor = raw === "new-lands-house" || raw === "/new-lands-house";
+    if (!onHome || !anchor) {
+      if (!anchor) syncFeaturedPromo.armed = false;
+      return;
+    }
+    if (syncFeaturedPromo.armed) return;
+    syncFeaturedPromo.armed = true;
+    const el = document.getElementById("new-lands-house");
+    if (el) requestAnimationFrame(function () { el.scrollIntoView({ block: "start" }); });
+  }
   function render(opts) {
     const main = document.getElementById("main");
     const active = document.activeElement;
     const typing = !opts || !opts.force
       ? (active && main.contains(active) && /INPUT|TEXTAREA|SELECT/.test(active.tagName))
       : false;
-    if (typing) { updateLiveBits(); return; }
+    if (typing) { updateLiveBits(); syncFeaturedPromo(); return; }
     main.innerHTML = htmlForRoute();
     setNav();
     startTick();
     bindGallery();
+    syncFeaturedPromo();
   }
 
   function clearDetailSubs() {
