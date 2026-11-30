@@ -19,8 +19,7 @@ const ROOT_STATIC = [
   "/terms.html",
   "/islamabad-property-exchange.html",
   "/rawalpindi-property-exchange.html",
-  "/taxila-hill-view-property.html",
-  "/kashmir-property-exchange.html"
+  "/taxila-hill-view-property.html"
 ];
 const WHATSAPP_E164 = "923458514492";
 const CALL_TEL = "03458514492";
