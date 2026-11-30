@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://teamworkcomplex-sudo.github.io/propertyexchange/auction/sitemap.xml
+Sitemap: https://zameenexchange.com/sitemap.xml
+Sitemap: https://zameenexchange.com/auction/sitemap.xml

@@ -9,6 +9,19 @@ const sharp = require("sharp");
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = "https://teamworkcomplex-sudo.github.io/propertyexchange";
 const AUCTION = SITE + "/auction/";
+/* Public host used by both sitemaps. Generated auction HTML keeps SITE. */
+const ORIGIN = "https://zameenexchange.com";
+const STATIC_LASTMOD = "2026-11-30";
+const ROOT_STATIC = [
+  "/about.html",
+  "/contact.html",
+  "/privacy-policy.html",
+  "/terms.html",
+  "/islamabad-property-exchange.html",
+  "/rawalpindi-property-exchange.html",
+  "/taxila-hill-view-property.html",
+  "/kashmir-property-exchange.html"
+];
 const WHATSAPP_E164 = "923458514492";
 const CALL_TEL = "03458514492";
 const CALL_DISPLAY = "0345-8514492";
@@ -321,6 +334,7 @@ function pageHtml(prop, image, others) {
   </script>
   <link rel="manifest" href="../../manifest.webmanifest" />
   <link rel="apple-touch-icon" href="../../icon-192.png" sizes="192x192" />
+  <link rel="icon" href="/favicon.ico" />
   <title>${escapeHtml(fullTitle)}</title>
   <meta name="description" content="${escapeHtml(desc)}" />
   <link rel="canonical" href="${escapeHtml(pageUrl)}" />
@@ -366,7 +380,7 @@ function pageHtml(prop, image, others) {
 </head>
 <body>
   <main>
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="${escapeHtml(AUCTION)}">Home</a> › <span>Property</span></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="https://zameenexchange.com/">Zameen Exchange</a> › <a href="${escapeHtml(AUCTION)}">Auctions</a> › <span>Property</span></nav>
     <p class="meta">Team Work Complex Pvt Ltd · Property exchange auction · Pakistan</p>
     <h1>${escapeHtml(heading)}</h1>
     <p class="meta">${escapeHtml([city, cleanLabel(prop.size), cleanLabel(prop.type)].filter(Boolean).join(" · "))}</p>
@@ -380,10 +394,10 @@ function pageHtml(prop, image, others) {
     </table>
     ${video ? `<p><a href="${escapeHtml(video)}">Property video</a></p>` : ""}
     <p><a class="btn" href="${escapeHtml(pageUrl)}">View this property auction</a> <a class="btn ghost" href="${escapeHtml(appUrl)}">Open in the auction app</a></p>
-    <p><a href="${escapeHtml(AUCTION)}">Back to all auctions</a></p>
+    <p><a href="https://zameenexchange.com/">Zameen Exchange</a> · <a href="${escapeHtml(AUCTION)}">Back to all auctions</a></p>
     <h2>Other live auctions</h2>
     ${others.length ? `<ul class="others">${others.map((item) => `<li><a href="${escapeHtml(pageUrlFor(item.id))}">${escapeHtml(cleanLabel(item.title) || "Property auction")}</a></li>`).join("")}</ul>` : `<p class="note">No other live auctions right now.</p>`}
-    <p><a class="yt" href="https://www.youtube.com/@teamworkcomplexpvtltd" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF0000" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.5 31.5 0 0 0 0 12a31.5 31.5 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.5 31.5 0 0 0 24 12a31.5 31.5 0 0 0-.5-5.8z"/><path fill="#fff" d="M9.8 15.5v-7l6.2 3.5z"/></svg><span>Our YouTube Channel<small lang="ur">ہمارا یوٹیوب چینل</small></span></a></p>
+    <p><a class="yt" href="https://www.youtube.com/@teamworkcomplexpvtltd" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF0000" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.5 31.5 0 0 0 0 12a31.5 31.5 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.5 31.5 0 0 0 24 12a31.5 31.5 0 0 0-.5-5.8z"/><path fill="#fff" d="M9.8 15.5v-7l6.2 3.5z"/></svg><span>Our YouTube Channel<small lang="ur">ہمارا یوٹیوب چینل</small></span></a></p>
     <p class="note">Bids are placed in the auction app. Owner names, CNIC numbers and documents are not shown. No payment is taken on this website. Check registry papers in person before any token or transfer. <a href="${escapeHtml(AUCTION + "policy.html")}">Exchange &amp; Auction Policy</a></p>
   </main>
   <script>
@@ -401,19 +415,23 @@ function pageHtml(prop, image, others) {
 `;
 }
 
+function sitemapXml(urls) {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+    urls.map((u) => `  <url><loc>${escapeHtml(u.loc)}</loc>${u.lastmod ? `<lastmod>${escapeHtml(u.lastmod)}</lastmod>` : ""}</url>`).join("\n") +
+    `\n</urlset>\n`;
+}
+
 async function writeRobots() {
   const path = join(ROOT, "robots.txt");
-  const line = "Sitemap: " + AUCTION + "sitemap.xml";
+  const sitemaps = [
+    "Sitemap: " + ORIGIN + "/sitemap.xml",
+    "Sitemap: " + ORIGIN + "/auction/sitemap.xml"
+  ];
   let text = "";
   try { text = await readFile(path, "utf8"); } catch { text = ""; }
-  if (!text) {
-    await writeFile(path, "User-agent: *\nAllow: /\n\n" + line + "\n");
-    return;
-  }
-  if (!text.split(/\r?\n/).some((row) => row.trim() === line)) {
-    if (!text.endsWith("\n")) text += "\n";
-    await writeFile(path, text + line + "\n");
-  }
+  const kept = text.split(/\r?\n/).filter((row) => row.trim() && !row.trim().toLowerCase().startsWith("sitemap:"));
+  if (!kept.some((row) => /^user-agent:/i.test(row.trim()))) kept.unshift("User-agent: *", "Allow: /");
+  await writeFile(path, kept.join("\n").replace(/\n+$/, "") + "\n\n" + sitemaps.join("\n") + "\n");
 }
 
 async function main() {
@@ -475,19 +493,25 @@ async function main() {
   await updateHomepage(live.map((item) => item.prop));
 
   const dates = properties.map(({ prop }) => (prop.updateTime || "").slice(0, 10)).filter(Boolean).sort();
-  const homeLast = dates.length ? dates[dates.length - 1] : new Date().toISOString().slice(0, 10);
-  const urls = [
-    { loc: AUCTION, lastmod: homeLast },
-    { loc: AUCTION + "policy.html", lastmod: homeLast },
-    ...properties.map(({ prop }) => ({
-      loc: pageUrlFor(prop.id),
-      lastmod: (prop.updateTime || "").slice(0, 10) || homeLast
-    }))
+  const homeLast = dates.length ? dates[dates.length - 1] : STATIC_LASTMOD;
+  const propertyUrls = properties.map(({ prop }) => ({
+    loc: ORIGIN + "/auction/p/" + encodeURIComponent(prop.id) + "/",
+    lastmod: (prop.updateTime || "").slice(0, 10) || homeLast
+  }));
+  const auctionUrls = [
+    { loc: ORIGIN + "/auction/", lastmod: homeLast },
+    { loc: ORIGIN + "/auction/policy.html", lastmod: homeLast },
+    ...propertyUrls
   ];
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
-    urls.map((u) => `  <url><loc>${escapeHtml(u.loc)}</loc>${u.lastmod ? `<lastmod>${escapeHtml(u.lastmod)}</lastmod>` : ""}</url>`).join("\n") +
-    `\n</urlset>\n`;
-  await writeFile(join(ROOT, "auction", "sitemap.xml"), xml);
+  const rootUrls = [
+    { loc: ORIGIN + "/", lastmod: homeLast > STATIC_LASTMOD ? homeLast : STATIC_LASTMOD },
+    { loc: ORIGIN + "/auction/", lastmod: homeLast },
+    { loc: ORIGIN + "/auction/policy.html", lastmod: homeLast },
+    ...ROOT_STATIC.map((path) => ({ loc: ORIGIN + path, lastmod: STATIC_LASTMOD })),
+    ...propertyUrls
+  ];
+  await writeFile(join(ROOT, "auction", "sitemap.xml"), sitemapXml(auctionUrls));
+  await writeFile(join(ROOT, "sitemap.xml"), sitemapXml(rootUrls));
   await writeRobots();
   console.log(`Wrote ${properties.length} property page(s).`);
 }

@@ -74,7 +74,8 @@
     }
     .header h1 { font-size: 14px; font-weight: 700; line-height: 1.2; }
     .header p { font-size: 11px; color: #c9d4e2; margin-top: 1px; }
-    .header .header-policy { margin-left: auto; color: var(--gold); font-size: 12px; font-weight: 800; text-decoration: none; padding: 8px; }
+    .header-links { margin-left: auto; display: flex; align-items: center; }
+    .header .header-policy { margin-left: 0; color: var(--gold); font-size: 12px; font-weight: 800; text-decoration: none; padding: 8px 6px; }
     .contact-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: #fff; padding: 8px 12px; border-bottom: 1px solid var(--line); }
     .contact-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; text-decoration: none; font-weight: 800; font-size: 15px; border-radius: 12px; min-height: 48px; padding: 6px 8px; line-height: 1.15; }
     .contact-btn span { font-size: 11px; font-weight: 650; }
@@ -230,6 +231,10 @@
     .hidden { display: none !important; }
     .footer-note { font-size: 11px; color: var(--muted); text-align: center; margin-top: 18px; line-height: 1.5; }
     .footer-note a { color: var(--navy); font-weight: 800; }
+    .site-links { margin: -28px 14px calc(var(--nav-h) + var(--safe-b) + 16px); background: #fff; border-radius: 16px; padding: 12px 14px 14px; box-shadow: var(--shadow); }
+    .site-links p { font-size: 12px; font-weight: 800; margin-bottom: 6px; }
+    .site-links ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+    .site-links a { color: var(--navy); font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
     .promo-slot { padding: 14px 14px 0; }
     .promo-slot[hidden] { display: none !important; }
     .promo {
@@ -296,13 +301,16 @@
           <h1>Team Work Complex Pvt Ltd</h1>
           <p>Property Exchange Auction</p>
         </div>
-        <a class="header-policy" href="policy.html">Policy</a>
+        <div class="header-links">
+          <a class="header-policy" href="https://zameenexchange.com/">Exchange</a>
+          <a class="header-policy" href="policy.html">Policy</a>
+        </div>
       </header>
       <div class="contact-bar" aria-label="Contact">
         <a class="contact-btn call" href="tel:03458514492">Call<span>0345-8514492</span></a>
-        <a class="contact-btn wa" href="https://wa.me/923458514492?text=Hello%20Team%20Work%20Complex%2C%20I%20want%20to%20ask%20about%20a%20property%20on%20your%20exchange%20auction." target="_blank" rel="noopener">WhatsApp<span>Ask before you bid</span></a>
+        <a class="contact-btn wa" href="https://wa.me/923458514492?text=Hello%20Team%20Work%20Complex%2C%20I%20want%20to%20ask%20about%20a%20property%20on%20your%20exchange%20auction." target="_blank" rel="noopener noreferrer">WhatsApp<span>Ask before you bid</span></a>
       </div>
-      <a class="yt-link" href="https://www.youtube.com/@teamworkcomplexpvtltd" target="_blank" rel="noopener">
+      <a class="yt-link" href="https://www.youtube.com/@teamworkcomplexpvtltd" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF0000" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.5 31.5 0 0 0 0 12a31.5 31.5 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.5 31.5 0 0 0 24 12a31.5 31.5 0 0 0-.5-5.8z"/><path fill="#fff" d="M9.8 15.5v-7l6.2 3.5z"/></svg>
         <span>Our YouTube Channel<small lang="ur">ہمارا یوٹیوب چینل</small></span>
       </a>
@@ -342,7 +350,7 @@
             </article>
           </div>
           <div class="promo-ctas">
-            <a class="btn wa" href="https://wa.me/923458514492" target="_blank" rel="noopener">WhatsApp · 0345-8514492</a>
+            <a class="btn wa" href="https://wa.me/923458514492" target="_blank" rel="noopener noreferrer">WhatsApp · 0345-8514492</a>
             <div class="promo-calls">
               <a class="btn call promo-call" href="tel:+923458514492"><span>Call</span>0345-8514492</a>
               <a class="btn call promo-call" href="tel:+92515402683"><span>Call</span>051-5402683</a>
@@ -364,6 +372,22 @@
 <article class="static-card"><a href="https://teamworkcomplex-sudo.github.io/propertyexchange/auction/p/nIgPNIEvhKAUzUzsTrXk/"><img src="https://teamworkcomplex-sudo.github.io/propertyexchange/auction/p/nIgPNIEvhKAUzUzsTrXk/cover.jpg" alt="7 Marla plot for Exchange in Hill view housing scheme"><h2>7 Marla plot for Exchange in Hill view housing scheme</h2><p>Islamabad · 7.2 Marla · Plot</p></a></article>
 </section>
 <!-- static-auctions-noscript:end --></noscript>
+    <nav class="site-links" aria-label="Zameen Exchange">
+      <p>Team Work Complex Pvt. Ltd. · <a href="https://zameenexchange.com/">Zameen Exchange</a></p>
+      <ul>
+        <li><a href="https://zameenexchange.com/">Home</a></li>
+        <li><a href="./">Live auctions</a></li>
+        <li><a href="https://zameenexchange.com/about.html">About</a></li>
+        <li><a href="https://zameenexchange.com/contact.html">Contact</a></li>
+        <li><a href="https://zameenexchange.com/privacy-policy.html">Privacy</a></li>
+        <li><a href="https://zameenexchange.com/terms.html">Terms</a></li>
+        <li><a href="policy.html">Auction policy</a></li>
+        <li><a href="https://zameenexchange.com/islamabad-property-exchange.html">Islamabad</a></li>
+        <li><a href="https://zameenexchange.com/rawalpindi-property-exchange.html">Rawalpindi</a></li>
+        <li><a href="https://zameenexchange.com/taxila-hill-view-property.html">Taxila</a></li>
+        <li><a href="https://zameenexchange.com/kashmir-property-exchange.html">Kashmir</a></li>
+      </ul>
+    </nav>
     <nav class="nav" aria-label="Main">
       <button type="button" data-nav="home" data-testid="nav-home"><span class="ico">⌂</span>Auctions</button>
       <button type="button" data-nav="login" data-testid="nav-account"><span class="ico">👤</span>Account</button>
@@ -507,7 +531,7 @@
     return p;
   }
   function footerNote(text) {
-    return '<p class="footer-note">'+text+' <a href="tel:03458514492">'+escapeHtml(CONFIG.phone)+'</a> · <a href="https://wa.me/923458514492?text=Hello%20Team%20Work%20Complex%2C%20I%20want%20to%20ask%20about%20a%20property%20on%20your%20exchange%20auction." target="_blank" rel="noopener">WhatsApp</a> · <a href="policy.html">Policy</a></p>';
+    return '<p class="footer-note">'+text+' <a href="tel:03458514492">'+escapeHtml(CONFIG.phone)+'</a> · <a href="https://wa.me/923458514492?text=Hello%20Team%20Work%20Complex%2C%20I%20want%20to%20ask%20about%20a%20property%20on%20your%20exchange%20auction." target="_blank" rel="noopener noreferrer">WhatsApp</a> · <a href="https://zameenexchange.com/">Zameen Exchange</a> · <a href="policy.html">Policy</a></p>';
   }
   function escapeHtml(s) {
     return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -1144,7 +1168,7 @@
       '<p class="hint" style="margin-bottom:10px">WhatsApp or call before or after you bid. You do not need to sign in with Google just to ask. No payment is taken on this website.</p>'+
       '<div class="btn-row">'+
       '<a class="btn call" href="tel:03458514492">Call</a>'+
-      '<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/923458514492?text='+encodeURIComponent(inquireText)+'">WhatsApp</a>'+
+      '<a class="btn wa" target="_blank" rel="noopener noreferrer" href="https://wa.me/923458514492?text='+encodeURIComponent(inquireText)+'">WhatsApp</a>'+
       '</div></div>';
     return '<button class="back" type="button" data-go="#/">‹  All auctions</button>'+
       '<div class="card">'+galleryHTML(p, App.detail.photos)+'<div class="card-body">'+
