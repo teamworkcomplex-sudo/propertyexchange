@@ -17,7 +17,9 @@ rules_version = '2';
 //   The browser that created an ad can edit or delete THAT ad by proving a token kept
 //   in exchangeListings/{id}/access/editor. That access doc is not publicly readable.
 //   The token is checked with a same-request write to access/session (timestamp == request.time),
-//   so a leftover session cannot be reused by anyone else.
+//   so a leftover session cannot be reused by anyone else. Rules read that new session, and the
+//   listing created in the same batch, with existsAfter() / getAfter(). The editor doc itself
+//   was written earlier, so it is still read with exists() / get().
 //
 // Homepage inquiries are not stored in Firestore. They stay in the visitor's browser and
 // are emailed to the owner, so phone numbers from the inquiry form are not world-readable.
@@ -273,10 +275,10 @@ service cloud.firestore {
     }
 
     function editorSessionFresh(listingId) {
-      return exists(/databases/$(database)/documents/exchangeListings/$(listingId)/access/session)
+      return existsAfter(/databases/$(database)/documents/exchangeListings/$(listingId)/access/session)
         && exists(/databases/$(database)/documents/exchangeListings/$(listingId)/access/editor)
-        && get(/databases/$(database)/documents/exchangeListings/$(listingId)/access/session).data.at == request.time
-        && get(/databases/$(database)/documents/exchangeListings/$(listingId)/access/session).data.token
+        && getAfter(/databases/$(database)/documents/exchangeListings/$(listingId)/access/session).data.at == request.time
+        && getAfter(/databases/$(database)/documents/exchangeListings/$(listingId)/access/session).data.token
           == get(/databases/$(database)/documents/exchangeListings/$(listingId)/access/editor).data.token;
     }
 
@@ -376,8 +378,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(["token"])
           && request.resource.data.token is string
           && request.resource.data.token.matches("^[a-f0-9]{32,128}$")
-          && exists(/databases/$(database)/documents/exchangeListings/$(listingId))
-          && get(/databases/$(database)/documents/exchangeListings/$(listingId)).data.boundAt == request.time;
+          && existsAfter(/databases/$(database)/documents/exchangeListings/$(listingId))
+          && getAfter(/databases/$(database)/documents/exchangeListings/$(listingId)).data.boundAt == request.time;
         allow create, update: if docId == "session"
           && request.resource.data.keys().hasOnly(["token", "at"])
           && request.resource.data.token is string
