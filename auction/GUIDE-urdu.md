@@ -25,6 +25,8 @@
 3. **Authentication → Settings → Authorized domains** میں یہ ڈومین شامل کریں (اگر پہلے سے نہ ہو):
 
    `teamworkcomplex-sudo.github.io`
+   `zameenexchange.com`
+   `www.zameenexchange.com`
 
 4. مقامی طور پر فائل کھولنے سے Google سائن اِن عموماً نہیں چلتا۔ ایپ کو GitHub Pages یا کسی اور https لنک پر چلائیں۔
 
@@ -71,7 +73,7 @@
 
 ایپ اس وقت یہاں لگی ہوئی ہے (جب نیا کوڈ اپ ڈیٹ ہو جائے):
 
-https://teamworkcomplex-sudo.github.io/propertyexchange/auction/
+https://zameenexchange.com/auction/
 
 `#/property/...` والے لنک اسی ایپ میں کھلتے ہیں۔ صفحے کا عنوان اس پراپرٹی کے مطابق بدل جاتا ہے۔ Google یا WhatsApp ہیش لنک (`#/...`) کا الگ پریویو عموماً نہیں بناتے۔
 
@@ -81,7 +83,7 @@ https://teamworkcomplex-sudo.github.io/propertyexchange/auction/
 
 - [ ] Firestore Database بن گیا (production)
 - [ ] Google sign-in Enable ہے
-- [ ] Authorized domain: `teamworkcomplex-sudo.github.io`
+- [ ] Authorized domains: `teamworkcomplex-sudo.github.io`, `zameenexchange.com`, and `www.zameenexchange.com`
 - [ ] `firestore.rules` چسپاں کر کے **Publish** ہو گئے
 - [ ] لائیو ایپ ریفریش کی، **No auctions yet** یا آپ کی پراپرٹیز نظر آئیں
 - [ ] Account سے Google سائن اِن چلتا ہے

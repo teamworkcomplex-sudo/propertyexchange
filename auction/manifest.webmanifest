@@ -1,10 +1,10 @@
 {
-  "id": "/propertyexchange/auction/",
+  "id": "/auction/",
   "name": "Team Work Complex Property Exchange",
   "short_name": "Property Exchange",
   "description": "Weekly property exchange auctions in Pakistan by Team Work Complex Pvt Ltd.",
-  "start_url": "/propertyexchange/auction/",
-  "scope": "/propertyexchange/auction/",
+  "start_url": "/auction/",
+  "scope": "/auction/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0b2545",
