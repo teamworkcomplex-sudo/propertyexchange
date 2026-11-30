@@ -1,0 +1,392 @@
+rules_version = '2';
+// Paste this whole file into Firebase Console → Firestore → Rules → Publish.
+// Do not publish test-mode rules. Every write below names who may do it.
+//
+// Auction (existing app at /auction/):
+//   properties, properties/{id}/photos, properties/{id}/bids, properties/{id}/bidPrivate, users
+//   Anyone can read auction listings, photos, and public bids (masked phone only).
+//   Only the verified owner can create, edit, close, or delete an auction.
+//   A signed-in visitor can place a bid and save their own users/{uid} profile.
+//   Full phone numbers in bidPrivate are readable only by the verified owner.
+//
+// Homepage exchange ads (collection exchangeListings):
+//   A successful create is LIVE immediately for every visitor. There is no approval field.
+//   Anyone can read ads and create a new ad that passes the checks below.
+//   Images are compressed JPEG data URLs stored in the document (Spark plan, no Storage).
+//   Only the verified owner (teamworkcomplex@gmail.com) can edit or delete someone else's ad.
+//   The browser that created an ad can edit or delete THAT ad by proving a token kept
+//   in exchangeListings/{id}/access/editor. That access doc is not publicly readable.
+//   The token is checked with a same-request write to access/session (timestamp == request.time),
+//   so a leftover session cannot be reused by anyone else.
+//
+// Homepage inquiries are not stored in Firestore. They stay in the visitor's browser and
+// are emailed to the owner, so phone numbers from the inquiry form are not world-readable.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.matches("(?i)^teamworkcomplex@gmail\\.com$");
+    }
+
+    function isMillis(n) {
+      return n is int && n > 1500000000000 && n < 2500000000000;
+    }
+
+    function isCategory(c) {
+      return c in [
+        "house", "apartment", "plot", "cplot", "shop", "office", "factory",
+        "warehouse", "agri", "farmhouse", "car", "bike", "truck", "other"
+      ];
+    }
+
+    function storedHigh(data) {
+      return ("currentHighest" in data && data.currentHighest is number)
+        ? data.currentHighest
+        : -1;
+    }
+
+    function validOffer(o) {
+      return o is map
+        && o.keys().hasOnly(["type", "city", "size", "desc", "estValue"])
+        && o.type is string && o.type.size() > 0 && o.type.size() <= 40
+        && o.city is string && o.city.size() >= 2 && o.city.size() <= 80
+        && o.size is string && o.size.size() > 0 && o.size.size() <= 80
+        && o.desc is string && o.desc.size() >= 8 && o.desc.size() <= 2000
+        && o.estValue is number && o.estValue > 0 && o.estValue < 100000000000;
+    }
+
+    function validBidFields() {
+      return request.resource.data.keys().hasOnly(["uid", "amount", "offer", "maskedPhone", "createdAt"])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.amount < 100000000000
+        && request.resource.data.maskedPhone is string
+        && request.resource.data.maskedPhone.size() > 0
+        && request.resource.data.maskedPhone.size() <= 20
+        && request.resource.data.createdAt == request.time
+        && validOffer(request.resource.data.offer);
+    }
+
+    function validNewProperty() {
+      return request.resource.data.keys().hasOnly([
+        "title", "city", "size", "type", "exchangeWanted", "minBid", "increment",
+        "art", "youtubeUrl", "endsAt", "status", "currentHighest", "highestBidId",
+        "winner", "createdAt"
+      ])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 180
+        && request.resource.data.city is string
+        && request.resource.data.city.size() > 0
+        && request.resource.data.city.size() <= 80
+        && request.resource.data.size is string
+        && request.resource.data.size.size() > 0
+        && request.resource.data.size.size() <= 80
+        && request.resource.data.type is string
+        && request.resource.data.type.size() > 0
+        && request.resource.data.type.size() <= 40
+        && request.resource.data.exchangeWanted is string
+        && request.resource.data.exchangeWanted.size() <= 2000
+        && request.resource.data.minBid is number
+        && request.resource.data.minBid > 0
+        && request.resource.data.increment is number
+        && request.resource.data.increment > 0
+        && request.resource.data.art is string
+        && request.resource.data.art.size() > 0
+        && request.resource.data.art.size() <= 20
+        && request.resource.data.youtubeUrl is string
+        && request.resource.data.youtubeUrl.size() <= 200
+        && request.resource.data.endsAt is timestamp
+        && request.resource.data.status == "active"
+        && request.resource.data.currentHighest == request.resource.data.minBid
+        && request.resource.data.highestBidId == null
+        && request.resource.data.winner == null
+        && request.resource.data.createdAt == request.time;
+    }
+
+    function validOwnerPropertyUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        "title", "city", "size", "type", "exchangeWanted", "minBid", "increment",
+        "art", "youtubeUrl", "endsAt", "status", "currentHighest", "highestBidId",
+        "winner", "closedAt"
+      ]);
+    }
+
+    function validBidBump(propertyId) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(["currentHighest", "highestBidId"])
+        && request.resource.data.currentHighest is number
+        && request.resource.data.currentHighest > 0
+        && request.resource.data.highestBidId is string
+        && request.resource.data.highestBidId.size() > 0
+        && request.resource.data.highestBidId.size() < 200
+        && request.resource.data.currentHighest > storedHigh(resource.data)
+        && (!("status" in resource.data) || resource.data.status != "closed")
+        && resource.data.endsAt is timestamp
+        && request.time < resource.data.endsAt
+        && exists(/databases/$(database)/documents/properties/$(propertyId)/bids/$(request.resource.data.highestBidId))
+        && get(/databases/$(database)/documents/properties/$(propertyId)/bids/$(request.resource.data.highestBidId)).data.amount == request.resource.data.currentHighest
+        && get(/databases/$(database)/documents/properties/$(propertyId)/bids/$(request.resource.data.highestBidId)).data.uid == request.auth.uid;
+    }
+
+    function userShapeOk() {
+      return request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches("^03[0-9]{9}$")
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 120
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function photoOk(p) {
+      return p is string
+        && p.size() > 0
+        && p.size() <= 150000
+        && (
+          p.matches("^https://[^ ]{8,480}$")
+          || p.matches("^data:image/jpeg;base64,[A-Za-z0-9+/=]+$")
+        );
+    }
+
+    function photosBytes(p) {
+      return (p.size() < 1 ? 0 : p[0].size())
+        + (p.size() < 2 ? 0 : p[1].size())
+        + (p.size() < 3 ? 0 : p[2].size())
+        + (p.size() < 4 ? 0 : p[3].size())
+        + (p.size() < 5 ? 0 : p[4].size())
+        + (p.size() < 6 ? 0 : p[5].size());
+    }
+
+    function photosOk(p) {
+      return p is list
+        && p.size() <= 6
+        && (p.size() < 1 || photoOk(p[0]))
+        && (p.size() < 2 || photoOk(p[1]))
+        && (p.size() < 3 || photoOk(p[2]))
+        && (p.size() < 4 || photoOk(p[3]))
+        && (p.size() < 5 || photoOk(p[4]))
+        && (p.size() < 6 || photoOk(p[5]))
+        && photosBytes(p) <= 800000;
+    }
+
+    function amenitiesOk(list) {
+      return list is list
+        && list.size() <= 10
+        && (list.size() < 1 || (list[0] is string && list[0].size() <= 40))
+        && (list.size() < 2 || (list[1] is string && list[1].size() <= 40))
+        && (list.size() < 3 || (list[2] is string && list[2].size() <= 40))
+        && (list.size() < 4 || (list[3] is string && list[3].size() <= 40))
+        && (list.size() < 5 || (list[4] is string && list[4].size() <= 40))
+        && (list.size() < 6 || (list[5] is string && list[5].size() <= 40))
+        && (list.size() < 7 || (list[6] is string && list[6].size() <= 40))
+        && (list.size() < 8 || (list[7] is string && list[7].size() <= 40))
+        && (list.size() < 9 || (list[8] is string && list[8].size() <= 40))
+        && (list.size() < 10 || (list[9] is string && list[9].size() <= 40));
+    }
+
+    function locationOk(data) {
+      return !("location" in data)
+        || (
+          data.location is map
+          && data.location.keys().hasOnly(["lat", "lng"])
+          && data.location.lat is number
+          && data.location.lng is number
+          && data.location.lat >= -90
+          && data.location.lat <= 90
+          && data.location.lng >= -180
+          && data.location.lng <= 180
+        );
+    }
+
+    function optionalLocalId(data) {
+      return !("localId" in data)
+        || (data.localId is string && data.localId.size() > 0 && data.localId.size() <= 80);
+    }
+
+    function claimsOwnerMailbox(data) {
+      return data.ownerEmail is string
+        && data.ownerEmail.matches("(?i)^teamworkcomplex@gmail\\.com$");
+    }
+
+    function exchangeBodyOk(data) {
+      return data.keys().hasOnly([
+        "title", "category", "purpose", "city", "cityOther", "area", "price", "size",
+        "beds", "baths", "furnish", "make", "model", "year", "mileage", "amenities",
+        "photos", "whatsapp", "desc", "wantCategory", "wantCity", "wantCityOther",
+        "wantBudget", "wantNotes", "location", "ownerId", "ownerName", "ownerEmail",
+        "createdAt", "updatedAt", "localId", "boundAt"
+      ])
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 140
+        && isCategory(data.category)
+        && data.purpose == "exchange"
+        && data.city is string && data.city.size() > 0 && data.city.size() <= 80
+        && data.cityOther is string && data.cityOther.size() <= 80
+        && (data.city != "Other" || data.cityOther.size() > 0)
+        && data.area is string && data.area.size() <= 120
+        && data.price is string && data.price.size() <= 80
+        && data.size is string && data.size.size() <= 80
+        && data.beds is string && data.beds.size() <= 8
+        && data.baths is string && data.baths.size() <= 8
+        && data.furnish is string && data.furnish.size() <= 24
+        && data.make is string && data.make.size() <= 40
+        && data.model is string && data.model.size() <= 40
+        && data.year is string && data.year.size() <= 8
+        && data.mileage is string && data.mileage.size() <= 16
+        && amenitiesOk(data.amenities)
+        && photosOk(data.photos)
+        && data.whatsapp is string && data.whatsapp.size() <= 20
+        && data.desc is string && data.desc.size() <= 2000
+        && data.wantCategory is string && data.wantCategory.size() <= 40
+        && (data.wantCategory == "" || isCategory(data.wantCategory))
+        && data.wantCity is string && data.wantCity.size() <= 80
+        && data.wantCityOther is string && data.wantCityOther.size() <= 80
+        && data.wantBudget is string && data.wantBudget.size() <= 120
+        && data.wantNotes is string && data.wantNotes.size() <= 2000
+        && (
+          data.wantCategory.size() > 0
+          || data.wantCity.size() > 0
+          || data.wantNotes.size() > 0
+        )
+        && locationOk(data)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 80
+        && data.ownerName is string && data.ownerName.size() <= 80
+        && data.ownerEmail is string && data.ownerEmail.size() <= 120
+        && isMillis(data.createdAt)
+        && isMillis(data.updatedAt)
+        && data.boundAt is timestamp
+        && optionalLocalId(data);
+    }
+
+    function sameField(key) {
+      return ((key in request.resource.data) == (key in resource.data))
+        && (!(key in request.resource.data) || request.resource.data[key] == resource.data[key]);
+    }
+
+    function editorSessionFresh(listingId) {
+      return exists(/databases/$(database)/documents/exchangeListings/$(listingId)/access/session)
+        && exists(/databases/$(database)/documents/exchangeListings/$(listingId)/access/editor)
+        && get(/databases/$(database)/documents/exchangeListings/$(listingId)/access/session).data.at == request.time
+        && get(/databases/$(database)/documents/exchangeListings/$(listingId)/access/session).data.token
+          == get(/databases/$(database)/documents/exchangeListings/$(listingId)/access/editor).data.token;
+    }
+
+    function posterMayWrite(listingId) {
+      return editorSessionFresh(listingId)
+        && sameField("ownerId")
+        && sameField("ownerEmail")
+        && sameField("ownerName")
+        && sameField("localId");
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(["name", "phone", "email", "updatedAt"])
+        && userShapeOk();
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "phone", "email", "updatedAt"])
+        && userShapeOk();
+      allow delete: if false;
+    }
+
+    match /properties/{propertyId} {
+      allow read: if true;
+      allow create: if isVerifiedOwner() && validNewProperty();
+      allow update: if (isVerifiedOwner() && validOwnerPropertyUpdate())
+        || (signedIn() && validBidBump(propertyId));
+      allow delete: if isVerifiedOwner();
+
+      match /photos/{photoId} {
+        allow read: if true;
+        allow create, update: if isVerifiedOwner()
+          && photoId.matches("^[0-3]$")
+          && request.resource.data.keys().hasOnly(["dataUrl", "n"])
+          && request.resource.data.dataUrl is string
+          && request.resource.data.dataUrl.size() > 20
+          && request.resource.data.dataUrl.size() <= 150000
+          && request.resource.data.dataUrl.matches("^data:image/jpeg;base64,[A-Za-z0-9+/=]+$")
+          && request.resource.data.n is int
+          && request.resource.data.n >= 0
+          && request.resource.data.n <= 3;
+        allow delete: if isVerifiedOwner();
+      }
+
+      match /bids/{bidId} {
+        allow read: if true;
+        allow create: if signedIn()
+          && validBidFields()
+          && exists(/databases/$(database)/documents/properties/$(propertyId))
+          && get(/databases/$(database)/documents/properties/$(propertyId)).data.highestBidId == bidId
+          && get(/databases/$(database)/documents/properties/$(propertyId)).data.currentHighest == request.resource.data.amount;
+        allow update: if false;
+        allow delete: if isVerifiedOwner();
+      }
+
+      match /bidPrivate/{bidId} {
+        allow read: if isVerifiedOwner();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(["uid", "name", "phone", "createdAt"])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 2
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.phone is string
+          && request.resource.data.phone.matches("^03[0-9]{9}$")
+          && request.resource.data.createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.phone == request.resource.data.phone
+          && exists(/databases/$(database)/documents/properties/$(propertyId)/bids/$(bidId))
+          && get(/databases/$(database)/documents/properties/$(propertyId)/bids/$(bidId)).data.uid == request.auth.uid;
+        allow update: if false;
+        allow delete: if isVerifiedOwner();
+      }
+    }
+
+    match /exchangeListings/{listingId} {
+      allow read: if true;
+
+      // Public create. The ad is visible as soon as this write succeeds.
+      allow create: if exchangeBodyOk(request.resource.data)
+        && request.resource.data.boundAt == request.time
+        && (!claimsOwnerMailbox(request.resource.data) || isVerifiedOwner());
+
+      // Owner can edit any ad. The poster can edit only their own (session token).
+      allow update: if exchangeBodyOk(request.resource.data)
+        && sameField("boundAt")
+        && sameField("createdAt")
+        && (isVerifiedOwner() || posterMayWrite(listingId));
+
+      allow delete: if isVerifiedOwner() || editorSessionFresh(listingId);
+
+      match /access/{docId} {
+        allow read: if isVerifiedOwner();
+        allow create: if docId == "editor"
+          && request.resource.data.keys().hasOnly(["token"])
+          && request.resource.data.token is string
+          && request.resource.data.token.matches("^[a-f0-9]{32,128}$")
+          && exists(/databases/$(database)/documents/exchangeListings/$(listingId))
+          && get(/databases/$(database)/documents/exchangeListings/$(listingId)).data.boundAt == request.time;
+        allow create, update: if docId == "session"
+          && request.resource.data.keys().hasOnly(["token", "at"])
+          && request.resource.data.token is string
+          && request.resource.data.token.matches("^[a-f0-9]{32,128}$")
+          && request.resource.data.at == request.time
+          && exists(/databases/$(database)/documents/exchangeListings/$(listingId)/access/editor)
+          && request.resource.data.token == get(/databases/$(database)/documents/exchangeListings/$(listingId)/access/editor).data.token;
+        allow delete: if isVerifiedOwner();
+      }
+    }
+  }
+}

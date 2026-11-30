@@ -253,6 +253,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
 .card-actions{display:flex;gap:8px;margin-top:auto;padding-top:12px;flex-wrap:wrap}
 .card-actions .btn{flex:1;padding:8px 10px;font-size:.84rem;border-radius:9px}
 .empty{text-align:center;padding:48px 16px;color:var(--muted);background:#fff;border:1px dashed var(--p200);border-radius:var(--r)}
+.listings-status{margin:0 0 16px;padding:12px 14px;border-radius:12px;background:#fff;border:1px solid var(--p200);color:var(--p800);font-weight:600}
+.listings-status.err{background:#fff1f2;border-color:#fecdd3;color:var(--danger)}
+.migrate-box{margin:0 0 16px;padding:14px 16px;border-radius:14px;background:#fff;border:1px solid var(--gold);box-shadow:var(--s1);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.migrate-box p{margin:0;color:var(--ink2);flex:1;min-width:min(100%,220px)}
 
 /* steps / cta */
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
@@ -634,9 +638,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
 
   <div class="wrap block" style="padding-top:0">
     <div class="block-head">
-      <div><span class="kicker">Owner listings</span><h2>Featured listings</h2><p>Properties owners have listed for exchange. Demo listings are not shown.</p></div>
+      <div><span class="kicker">Owner listings</span><h2>Featured listings</h2><p>Exchange ads from the owner and from visitors. A new ad appears here for everyone as soon as it is saved.</p></div>
       <a class="btn btn-ghost" href="#search" id="seeAll">View all listings →</a>
     </div>
+    <div id="homeLiveStatus" role="status" aria-live="polite"></div>
+    <div id="homeMigrate"></div>
     <div class="grid" id="featuredGrid"></div>
   </div>
 
@@ -698,6 +704,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
         </form>
       </aside>
       <div>
+        <div id="searchLiveStatus" role="status" aria-live="polite"></div>
         <div class="toolbar">
           <button type="button" class="btn btn-ghost btn-sm filter-toggle" id="filterToggle">☰ Filters</button>
           <span class="count" id="resultCount"></span>
@@ -785,7 +792,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
             <div class="dropzone" id="photoDrop" tabindex="0" role="button" aria-label="Upload photos">
               <div class="dz-ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/></svg></div>
               <b>Drag &amp; drop photos here, or click to browse</b>
-              <span class="help">Up to 6 photos · JPG, PNG or WebP · resized automatically</span>
+              <span class="help">Up to 6 photos · JPG, PNG or WebP · resized to about 900px so the ad fits the live listing</span>
               <input id="fPhotoFile" type="file" accept="image/*" multiple class="sr">
             </div>
             <span class="busy hidden" id="photoBusy">Processing photos…</span>
@@ -835,6 +842,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
           </label>
         </div>
       </div>
+      <p class="help">Saving publishes this ad live for every phone and browser. There is no approval wait.</p>
       <p class="error" id="addError" role="alert"></p>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button type="submit" class="btn btn-add btn-lg" id="addSubmit">Save listing</button>
@@ -870,6 +878,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
       <a class="btn btn-add" href="#add">+ New listing</a>
       <span id="exportWrap" class="hidden"><button type="button" class="btn btn-ghost" id="btnExport">Export listings (JSON)</button></span>
     </div>
+    <div id="myLiveStatus" role="status" aria-live="polite"></div>
+    <div id="myMigrate"></div>
     <div class="grid" id="myGrid"></div>
     <div class="empty hidden" id="myEmpty">No listings yet.</div>
   </div>
@@ -905,7 +915,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
         <ul>
           <li>List properties and vehicles for exchange</li>
           <li>Upload up to 6 photos per listing</li>
-          <li>Edit or remove your listings anytime</li>
+          <li>Your ad goes live for everyone as soon as you save it</li>
+          <li>Edit or remove your own ad from this browser, or ask the owner</li>
           <li>Get offers directly on WhatsApp</li>
         </ul>
       </div>
@@ -1039,7 +1050,8 @@ const KEYS = {
   leads: "pe_leads_v1",
   users: "pe_users_v1",
   session: "pe_session_v1",
-  compare: "pe_compare_v1"
+  compare: "pe_compare_v1",
+  editorTokens: "pe_listing_tokens_v1"
 };
 
 const CATEGORIES = [
@@ -1091,8 +1103,11 @@ const AMENITIES = ["Parking","Lift","Generator","Gas","Electricity","Security","
 const URDU_AMENITIES = ["پارکنگ","لفٹ","جنریٹر","گیس","بجلی","سیکیورٹی","پارک","کارنر","بالکونی","باؤنڈری وال"];
 
 const MAX_PHOTOS = 6;
-const PHOTO_MAX_PX = 1200;
-const PHOTO_QUALITY = 0.7;
+const PHOTO_MAX_PX = 900;
+const PHOTO_QUALITY = 0.72;
+const PHOTO_MAX_BYTES = 120000;
+const LISTING_DOC_BUDGET = 900000;
+const EXCHANGE_COLLECTION = "exchangeListings";
 
 const GROUPS = [
   { id:"homes", label:"Homes", cats:["house","apartment","farmhouse"], icon:"house" },
@@ -1251,14 +1266,22 @@ function migrateListings(list){
   return { list: next, changed };
 }
 
-function getListings(){
+/* Live catalog comes from Firestore. localStorage is only the migration source for ads already saved on this phone. */
+let listingsCache = [];
+let listingsStatus = "loading";
+let listingsError = "";
+let migrateBusy = false;
+let autoMigrateStarted = false;
+let lastDetailStamp = "";
+
+function getListings(){ return listingsCache; }
+function readLocalListings(){
   const list = load(KEYS.listings, null);
   if (!Array.isArray(list)) return [];
   const m = migrateListings(list);
   if (m.changed) { try { save(KEYS.listings, m.list); } catch(e){} }
   return m.list;
 }
-function saveListings(list){ save(KEYS.listings, list); }
 function getLeads(){ return load(KEYS.leads, []); }
 function saveLeads(list){ save(KEYS.leads, list); }
 function getCompare(){ return load(KEYS.compare, []); }
@@ -1536,13 +1559,20 @@ function renderHomeStatic(){
 
 function renderHome(){
   const all = getListings();
-  $("statListings").textContent = all.length;
+  $("statListings").textContent = listingsStatus === "ready" ? String(all.length) : (listingsStatus === "loading" ? "…" : "—");
   $("statCities").textContent = CITIES.length - 1;
   $("trustCities").textContent = CITIES.length - 1;
   renderHomeStatic();
+  paintListingsChrome();
   const featured = all.slice().sort((a,b) => (b.createdAt||0) - (a.createdAt||0)).slice(0, 8);
-  $("featuredGrid").innerHTML = featured.length ? featured.map(it => cardHtml(it)).join("") :
-    '<div class="empty">No exchange listings are published yet. Real owner listings will appear here. <a href="auction/">See live auctions</a> or <a href="#add">list a property</a>.</div>';
+  if (listingsStatus === "loading") {
+    $("featuredGrid").innerHTML = '<div class="empty">Loading live exchange listings…</div>';
+  } else if (listingsStatus === "error") {
+    $("featuredGrid").innerHTML = '<div class="empty">Live exchange listings could not be loaded.</div>';
+  } else {
+    $("featuredGrid").innerHTML = featured.length ? featured.map(it => cardHtml(it)).join("") :
+      '<div class="empty">No exchange listings are published yet. Real owner listings will appear here. <a href="auction/">See live auctions</a> or <a href="#add">list a property</a>.</div>';
+  }
 }
 
 /* ===== search / results ===== */
@@ -1587,6 +1617,23 @@ function filteredListings(){
 }
 
 function renderSearch(){
+  paintListingsChrome();
+  if (listingsStatus === "loading") {
+    $("resultCount").textContent = "Loading live listings…";
+    $("searchHeading").textContent = "Properties for exchange";
+    $("listingGrid").innerHTML = "";
+    $("listingEmpty").classList.remove("hidden");
+    $("listingEmpty").innerHTML = "Loading live exchange listings…";
+    return;
+  }
+  if (listingsStatus === "error") {
+    $("resultCount").textContent = "Listings unavailable";
+    $("searchHeading").textContent = "Properties for exchange";
+    $("listingGrid").innerHTML = "";
+    $("listingEmpty").classList.remove("hidden");
+    $("listingEmpty").innerHTML = "Live exchange listings could not be loaded.";
+    return;
+  }
   const list = filteredListings();
   $("resultCount").textContent = plural(list.length, "listing") + " found";
   const city = $("filterCity").value, cat = $("filterCat").value;
@@ -1594,6 +1641,7 @@ function renderSearch(){
   head += " for exchange" + (city ? " in " + city : "");
   $("searchHeading").textContent = head;
   $("listingGrid").innerHTML = list.map(it => cardHtml(it)).join("");
+  $("listingEmpty").innerHTML = 'No listings match your filters. Try changing them or <a href="#add">add your property</a>.';
   $("listingEmpty").classList.toggle("hidden", list.length > 0);
 }
 
@@ -1616,14 +1664,38 @@ function onHeroSearch(e){
 }
 
 /* ===== my / leads ===== */
+function canManage(item){
+  if (!item) return false;
+  if (isAdmin()) return true;
+  const s = getSession();
+  if (!s) return false;
+  const mine = item.ownerId === s.userId || item.ownerId === s.email || (item.ownerEmail && item.ownerEmail === s.email);
+  return !!(mine && getEditorToken(item.id));
+}
 function renderMy(){
   const session = getSession();
   if (!session) return;
+  paintListingsChrome();
   const all = getListings();
-  const list = isAdmin() ? all : all.filter(it => it.ownerId === session.userId || it.ownerId === session.email);
-  $("myLede").textContent = isAdmin() ? "Admin view: all listings." : "Listings you have posted.";
+  const list = isAdmin() ? all : all.filter(it => it.ownerId === session.userId || it.ownerId === session.email || it.ownerEmail === session.email);
+  $("myLede").textContent = isAdmin()
+    ? "Admin view: every live exchange ad. You can edit or delete any listing."
+    : "Ads you posted. They are live for every visitor. You can edit or delete an ad from the browser that published it.";
   $("exportWrap").classList.toggle("hidden", !isAdmin());
-  $("myGrid").innerHTML = list.map(it => cardHtml(it, { manage:true })).join("");
+  if (listingsStatus === "loading") {
+    $("myGrid").innerHTML = "";
+    $("myEmpty").classList.remove("hidden");
+    $("myEmpty").textContent = "Loading live exchange listings…";
+    return;
+  }
+  if (listingsStatus === "error") {
+    $("myGrid").innerHTML = "";
+    $("myEmpty").classList.remove("hidden");
+    $("myEmpty").textContent = "Live exchange listings could not be loaded.";
+    return;
+  }
+  $("myGrid").innerHTML = list.map(it => cardHtml(it, { manage: canManage(it) })).join("");
+  $("myEmpty").textContent = "No listings yet.";
   $("myEmpty").classList.toggle("hidden", list.length > 0);
 }
 
@@ -1651,6 +1723,14 @@ function renderCompareUi(){
 }
 
 function renderCompare(){
+  if (listingsStatus === "loading") {
+    $("compareBox").innerHTML = '<div class="empty">Loading live exchange listings…</div>';
+    return;
+  }
+  if (listingsStatus === "error") {
+    $("compareBox").innerHTML = '<div class="empty">'+esc(listingsError)+'</div>';
+    return;
+  }
   const items = getCompare().map(findListing).filter(Boolean);
   if (items.length < 2) {
     $("compareBox").innerHTML = '<div class="empty">Press “Compare” on 2 or 3 listings to see them side by side. Currently selected: '+items.length+'.<br><br><a class="btn btn-solid" href="#search">Browse listings</a></div>';
@@ -1688,9 +1768,19 @@ function galleryList(item){
   return p.length ? p : [artFor(item.category, 0), artFor(item.category, 1), artFor(item.category, 2)];
 }
 
-function renderDetail(id){
+function detailStamp(id){
   const item = findListing(id);
-  if (!item) { $("detailBox").innerHTML = '<div class="empty">This listing could not be found. <a href="#search">Browse listings</a></div>'; return; }
+  return listingsStatus + ":" + (item ? [item.id, item.updatedAt || 0, item.createdAt || 0, photosOf(item).length, item.title || ""].join(":") : "none");
+}
+function renderDetail(id){
+  lastDetailStamp = detailStamp(id);
+  const item = findListing(id);
+  if (!item) {
+    if (listingsStatus === "loading") { $("detailBox").innerHTML = '<div class="empty">Loading this listing…</div>'; return; }
+    if (listingsStatus === "error") { $("detailBox").innerHTML = '<div class="empty">'+esc(listingsError)+'</div>'; return; }
+    $("detailBox").innerHTML = '<div class="empty">This listing could not be found. <a href="#search">Browse listings</a></div>';
+    return;
+  }
   const loc = mapsLink(item.location);
   const wl = wantLine(item);
   const compared = getCompare().indexOf(item.id) !== -1;
@@ -1838,26 +1928,66 @@ function shareLeadLocation(){
 }
 
 /* ===== photos: compress + uploader ===== */
+function dataUrlBytes(dataUrl){
+  const i = String(dataUrl).indexOf(",");
+  const b64 = i >= 0 ? String(dataUrl).slice(i + 1) : String(dataUrl);
+  return Math.floor(b64.length * 0.75);
+}
+function loadHtmlImage(src){
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("decode"));
+    img.src = src;
+  });
+}
+function drawScaled(img, maxPx){
+  let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  const r = Math.min(1, maxPx / Math.max(w, h, 1));
+  w = Math.max(1, Math.round(w * r));
+  h = Math.max(1, Math.round(h * r));
+  const canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  return canvas;
+}
+function canvasToJpegUnder(canvas, maxBytes, startQ){
+  let q = startQ;
+  let out = canvas.toDataURL("image/jpeg", q);
+  let guard = 0;
+  while (dataUrlBytes(out) > maxBytes && q > 0.46 && guard < 6) {
+    q = Math.round((q - 0.08) * 100) / 100;
+    out = canvas.toDataURL("image/jpeg", q);
+    guard++;
+  }
+  return out;
+}
+async function recompressDataUrl(dataUrl, maxBytes, maxPx){
+  if (typeof dataUrl !== "string" || dataUrl.indexOf("data:image/") !== 0) return dataUrl;
+  const img = await loadHtmlImage(dataUrl);
+  let px = maxPx;
+  let canvas = drawScaled(img, px);
+  let out = canvasToJpegUnder(canvas, maxBytes, PHOTO_QUALITY);
+  let guard = 0;
+  while (dataUrlBytes(out) > maxBytes && px > 360 && guard < 5) {
+    guard++;
+    px = Math.round(px * 0.8);
+    canvas = drawScaled(img, px);
+    out = canvasToJpegUnder(canvas, maxBytes, Math.max(0.5, PHOTO_QUALITY - guard * 0.06));
+  }
+  if (dataUrlBytes(out) > maxBytes) throw new Error("photo-too-large");
+  return out;
+}
 function compressImage(file){
   return new Promise((resolve, reject) => {
     if (!file || !/^image\//.test(file.type || "")) { reject(new Error("type")); return; }
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("read"));
     reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-        const r = Math.min(1, PHOTO_MAX_PX / Math.max(w, h));
-        w = Math.max(1, Math.round(w * r)); h = Math.max(1, Math.round(h * r));
-        const canvas = document.createElement("canvas");
-        canvas.width = w; canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", PHOTO_QUALITY));
-      };
-      img.onerror = () => reject(new Error("decode"));
-      img.src = reader.result;
+      recompressDataUrl(reader.result, PHOTO_MAX_BYTES, PHOTO_MAX_PX).then(resolve, reject);
     };
     reader.readAsDataURL(file);
   });
@@ -1903,7 +2033,7 @@ function bindPhotoUploader(){
   });
   $("btnAddPhotoUrl").addEventListener("click", () => {
     const u = $("fPhotoUrl").value.trim();
-    if (!/^https?:\/\//i.test(u)) { toast("Please paste a full image URL starting with https://"); return; }
+    if (!/^https:\/\//i.test(u)) { toast("Please paste a full image URL starting with https://"); return; }
     if (photoList.length >= MAX_PHOTOS) { toast("You can add up to " + MAX_PHOTOS + " photos."); return; }
     photoList.push(u); $("fPhotoUrl").value = ""; renderPhotoThumbs();
   });
@@ -2008,8 +2138,6 @@ function validateAdd(item){
   return "";
 }
 
-const QUOTA_MSG = "Your browser's storage is full, so these photos couldn't be saved. Please remove a photo or two (or use smaller images) and try again.";
-
 async function onAddSubmit(e){
   e.preventDefault();
   const session = getSession();
@@ -2018,35 +2146,56 @@ async function onAddSubmit(e){
   const err = validateAdd(data);
   $("addError").textContent = err || "";
   if (err) return;
-  const list = getListings();
   const editId = $("editId").value;
-  let item;
-  if (editId) {
-    const i = list.findIndex(x => x.id === editId);
-    if (i >= 0) {
-      const prev = list[i];
-      list[i] = Object.assign({}, prev, data, { id: prev.id, ownerId: prev.ownerId, ownerName: prev.ownerName, createdAt: prev.createdAt, updatedAt: Date.now() });
-      if (!addLocation) delete list[i].location;
-      item = list[i];
-    }
-  } else {
-    item = Object.assign({}, data, {
-      id: "u-" + Date.now(),
-      ownerId: session.userId || session.email || "user",
-      ownerName: session.name || session.email || "",
-      createdAt: Date.now()
-    });
-    list.unshift(item);
-  }
-  try { saveListings(list); }
-  catch (ex) {
-    $("addError").textContent = isQuotaError(ex) ? QUOTA_MSG : "Sorry, the listing couldn't be saved. Please try again.";
-    toast($("addError").textContent, 5000);
+  const previous = editId ? findListing(editId) : null;
+  if (editId && !previous) {
+    $("addError").textContent = listingsStatus === "loading"
+      ? "Live listings are still loading. Please wait a moment and try again."
+      : "This listing is not on the live site anymore.";
     return;
   }
-  if (editId) toast("Listing updated");
+  if (previous && !canManage(previous)) {
+    $("addError").textContent = "Only the site owner can edit someone else's ad. You can edit an ad you posted from this browser.";
+    return;
+  }
+  const btn = $("addSubmit");
+  btn.disabled = true;
+  let item;
+  try {
+    const meta = previous ? {
+      ownerId: previous.ownerId,
+      ownerName: previous.ownerName || "",
+      ownerEmail: previous.ownerEmail || "",
+      createdAt: Math.round(Number(previous.createdAt)) || Date.now(),
+      updatedAt: Date.now(),
+      localId: previous.localId || ""
+    } : {
+      ownerId: session.userId || session.email || "user",
+      ownerName: session.name || "",
+      ownerEmail: session.email || "",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      localId: ""
+    };
+    const payload = await payloadFromForm(data, meta);
+    if (previous) {
+      await updateExchangeListing(previous, payload);
+      item = Object.assign({ id: previous.id }, payload);
+    } else {
+      const id = makeListingId();
+      await createExchangeListing(id, payload);
+      item = Object.assign({ id: id }, payload);
+    }
+  } catch (ex) {
+    $("addError").textContent = firestoreErrorMessage(ex, previous ? "update" : "publish");
+    toast($("addError").textContent, 6500);
+    btn.disabled = false;
+    return;
+  }
+  btn.disabled = false;
+  if (editId) toast("Listing updated on the live site");
   else {
-    toast("Your listing is live at the top of the results");
+    toast("Your ad is live for everyone");
     const n = (item.photos || []).length;
     const locLine = item.location ? ("\nMap: " + mapsLink(item.location)) : "";
     notifyOwner({
@@ -2110,9 +2259,396 @@ async function onLeadSubmit(e){
   $("btnLeadLocRemove").classList.add("hidden");
 }
 
+/* ===== live exchange listings (Firestore collection exchangeListings) =====
+   Photos are compressed JPEG data URLs inside the document so the free Spark
+   plan can store them without Firebase Storage. A create is live immediately. */
+function clip(s, n){ return String(s == null ? "" : s).trim().slice(0, n); }
+function asMillis(n){
+  const v = Math.round(Number(n));
+  if (!isFinite(v) || v < 1500000000001 || v > 2499999999999) return Date.now();
+  return v;
+}
+function knownCategory(c){
+  const id = clip(c, 40);
+  return CATEGORIES.some(x => x.id === id) ? id : "";
+}
+function newEditorToken(){
+  const bytes = new Uint8Array(32);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) out += ("0" + bytes[i].toString(16)).slice(-2);
+  return out;
+}
+function makeListingId(){ return "u-" + Date.now().toString(36) + "-" + newEditorToken().slice(0, 8); }
+function safeListingId(id){
+  const s = String(id || "");
+  return /^[A-Za-z0-9_-]{1,80}$/.test(s) ? s : "";
+}
+function readEditorTokens(){
+  const v = load(KEYS.editorTokens, {});
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function rememberEditorToken(id, token){
+  const all = readEditorTokens();
+  all[id] = token;
+  try { save(KEYS.editorTokens, all); } catch (e) {}
+}
+function getEditorToken(id){
+  const token = readEditorTokens()[id];
+  return typeof token === "string" ? token : "";
+}
+function firestoreErrorMessage(err, action){
+  const code = String((err && (err.code || err.message)) || "");
+  if (err && err.message === "photo-too-large") return "One photo is still too large after compression. Remove a photo and try again.";
+  if (err && err.message === "doc-too-large") return "This ad is too large to save. Firestore allows about 1 MB per listing. Remove a photo and try again.";
+  if (err && err.message === "no-token") return "This ad can only be changed from the browser that posted it, or by the site owner.";
+  if (code.indexOf("permission-denied") >= 0 || code.indexOf("insufficient") >= 0) {
+    return "Firestore blocked this " + action + ". In Firebase Console → Firestore → Rules, paste and publish firestore.rules. Visitors must be able to create an exchange ad and everyone must be able to read exchangeListings. Only the verified owner can edit or delete someone else's ad.";
+  }
+  if (code.indexOf("unavailable") >= 0 || code.indexOf("deadline") >= 0 || code.indexOf("network") >= 0) {
+    return "Could not reach Firestore. Check your connection and try again.";
+  }
+  return "Could not " + action + " this listing. Please try again.";
+}
+function listingFingerprint(x){
+  return [clip(x && x.title, 140), String(x && x.createdAt || ""), clip(x && x.city, 80), clip(x && x.area, 120)].join("|").toLowerCase();
+}
+function unpublishedLocalListings(){
+  const liveIds = {};
+  const liveFp = {};
+  listingsCache.forEach(x => {
+    liveIds[x.id] = true;
+    if (x.localId) liveIds[x.localId] = true;
+    liveFp[listingFingerprint(x)] = true;
+  });
+  return readLocalListings().filter(x => {
+    if (!x || !x.id || isDemoListing(x)) return false;
+    if (liveIds[x.id] || liveFp[listingFingerprint(x)]) return false;
+    return true;
+  });
+}
+function sourcePhotos(data){
+  const arr = Array.isArray(data && data.photos) ? data.photos.filter(Boolean).slice() : [];
+  if (data) [data.photo, data.photoUrl].forEach(p => { if (p && arr.indexOf(p) < 0) arr.push(p); });
+  return arr.slice(0, MAX_PHOTOS);
+}
+function buildExchangePayload(data, meta){
+  meta = meta || {};
+  const payload = {
+    title: clip(data.title, 140) || "Exchange listing",
+    category: knownCategory(data.category) || "other",
+    purpose: "exchange",
+    city: clip(data.city, 80),
+    cityOther: clip(data.cityOther, 80),
+    area: clip(data.area, 120),
+    price: clip(data.price, 80),
+    size: clip(data.size, 80),
+    beds: clip(data.beds, 8),
+    baths: clip(data.baths, 8),
+    furnish: clip(data.furnish, 24),
+    make: clip(data.make, 40),
+    model: clip(data.model, 40),
+    year: clip(data.year, 8),
+    mileage: clip(data.mileage, 16),
+    amenities: (Array.isArray(data.amenities) ? data.amenities : []).map(a => clip(a, 40)).filter(Boolean).slice(0, 10),
+    photos: sourcePhotos(data),
+    whatsapp: clip(data.whatsapp || CONFIG.DEFAULT_WHATSAPP, 20),
+    desc: clip(data.desc, 2000),
+    wantCategory: knownCategory(data.wantCategory),
+    wantCity: clip(data.wantCity, 80),
+    wantCityOther: clip(data.wantCityOther, 80),
+    wantBudget: clip(data.wantBudget, 120),
+    wantNotes: clip(data.wantNotes, 2000),
+    ownerId: clip(meta.ownerId, 80) || "local",
+    ownerName: clip(meta.ownerName, 80),
+    ownerEmail: clip(meta.ownerEmail, 120),
+    createdAt: asMillis(meta.createdAt),
+    updatedAt: asMillis(meta.updatedAt)
+  };
+  if (!payload.city) {
+    payload.city = "Other";
+    if (!payload.cityOther) payload.cityOther = payload.area || "Pakistan";
+  }
+  if (payload.city === "Other" && !payload.cityOther) payload.cityOther = payload.area || "Pakistan";
+  if (!payload.wantCategory && !payload.wantCity && !payload.wantNotes) {
+    payload.wantNotes = payload.desc || "Open to exchange offers";
+  }
+  const localId = clip(meta.localId, 80);
+  if (localId) payload.localId = localId;
+  if (payload.ownerEmail.toLowerCase() === String(CONFIG.OWNER_EMAIL).toLowerCase() && !isAdmin()) payload.ownerEmail = "";
+  if (data.location && isFinite(Number(data.location.lat)) && isFinite(Number(data.location.lng))) {
+    const lat = Number(data.location.lat), lng = Number(data.location.lng);
+    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) payload.location = { lat: lat, lng: lng };
+  }
+  return payload;
+}
+function listingDocBytes(payload){
+  const copy = Object.assign({}, payload);
+  delete copy.boundAt;
+  try { return new Blob([JSON.stringify(copy)]).size; }
+  catch (e) { return JSON.stringify(copy).length; }
+}
+async function fitListingPhotos(payload){
+  const src = Array.isArray(payload.photos) ? payload.photos.slice(0, MAX_PHOTOS) : [];
+  const next = [];
+  for (const p of src) {
+    if (typeof p !== "string" || !p) continue;
+    if (/^https:\/\//i.test(p)) {
+      if (p.length <= 480 && p.indexOf(" ") < 0) next.push(p);
+      continue;
+    }
+    if (p.indexOf("data:image/") === 0) next.push(await recompressDataUrl(p, PHOTO_MAX_BYTES, PHOTO_MAX_PX));
+  }
+  payload.photos = next;
+  let guard = 0;
+  while (listingDocBytes(payload) > LISTING_DOC_BUDGET && guard < 4) {
+    guard++;
+    const maxBytes = Math.max(25000, Math.floor(PHOTO_MAX_BYTES * Math.pow(0.65, guard)));
+    const maxPx = Math.max(360, Math.round(PHOTO_MAX_PX * Math.pow(0.8, guard)));
+    const shrunk = [];
+    for (const p of payload.photos) {
+      if (p.indexOf("data:image/") === 0) shrunk.push(await recompressDataUrl(p, maxBytes, maxPx));
+      else shrunk.push(p);
+    }
+    payload.photos = shrunk;
+  }
+  if (listingDocBytes(payload) > LISTING_DOC_BUDGET) throw new Error("doc-too-large");
+}
+async function payloadFromForm(data, meta){
+  const payload = buildExchangePayload(data, meta);
+  await fitListingPhotos(payload);
+  return payload;
+}
+function rememberLiveListing(snapDoc){
+  const item = normalizeFromCloud(snapDoc);
+  if (!item) return null;
+  listingsCache = [item, ...listingsCache.filter(x => x.id !== item.id)];
+  listingsCache.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return item;
+}
+async function refreshLiveListing(id){
+  const snap = await fsFns.getDoc(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id));
+  if (snap.exists()) rememberLiveListing(snap);
+}
+async function createExchangeListing(id, payload){
+  await ensureFirestore();
+  const token = newEditorToken();
+  const ref = fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id);
+  const batch = fsFns.writeBatch(firestoreDb);
+  batch.set(ref, Object.assign({}, payload, { boundAt: fsFns.serverTimestamp() }));
+  batch.set(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id, "access", "editor"), { token: token });
+  await batch.commit();
+  rememberEditorToken(id, token);
+  try { await refreshLiveListing(id); } catch (e) {}
+  return id;
+}
+async function updateExchangeListing(previous, payload){
+  await ensureFirestore();
+  const ref = fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, previous.id);
+  const body = Object.assign({}, payload, {
+    createdAt: asMillis(previous.createdAt || payload.createdAt),
+    updatedAt: asMillis(payload.updatedAt)
+  });
+  if (previous.boundAt) body.boundAt = previous.boundAt;
+  if (previous.localId) body.localId = clip(previous.localId, 80);
+  else delete body.localId;
+  const user = firebaseAuth && firebaseAuth.currentUser;
+  if (user && isAllowlistedAdmin(user)) {
+    if (!body.boundAt) throw new Error("no-token");
+    await fsFns.setDoc(ref, body);
+    try { await refreshLiveListing(previous.id); } catch (e) {}
+    return;
+  }
+  const token = getEditorToken(previous.id);
+  if (!token || !body.boundAt) throw new Error("no-token");
+  body.ownerId = clip(previous.ownerId || payload.ownerId, 80);
+  body.ownerName = clip(previous.ownerName || "", 80);
+  body.ownerEmail = clip(previous.ownerEmail || "", 120);
+  const batch = fsFns.writeBatch(firestoreDb);
+  batch.set(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, previous.id, "access", "session"), {
+    token: token,
+    at: fsFns.serverTimestamp()
+  });
+  batch.set(ref, body);
+  await batch.commit();
+  try { await refreshLiveListing(previous.id); } catch (e) {}
+}
+async function deleteExchangeListing(id){
+  await ensureFirestore();
+  const ref = fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id);
+  const user = firebaseAuth && firebaseAuth.currentUser;
+  if (user && isAllowlistedAdmin(user)) {
+    await fsFns.deleteDoc(ref);
+    listingsCache = listingsCache.filter(x => x.id !== id);
+    return;
+  }
+  const token = getEditorToken(id);
+  if (!token) throw new Error("no-token");
+  const batch = fsFns.writeBatch(firestoreDb);
+  batch.set(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id, "access", "session"), {
+    token: token,
+    at: fsFns.serverTimestamp()
+  });
+  batch.delete(ref);
+  await batch.commit();
+  listingsCache = listingsCache.filter(x => x.id !== id);
+}
+function statusBlock(){
+  if (listingsStatus === "loading") return '<div class="listings-status">Loading live exchange listings…</div>';
+  if (listingsStatus === "error") return '<div class="listings-status err">'+esc(listingsError)+'</div>';
+  return "";
+}
+function migrateBlock(){
+  if (listingsStatus === "loading") return "";
+  const pending = unpublishedLocalListings();
+  if (!pending.length) return "";
+  const n = pending.length;
+  const word = n === 1 ? "ad" : "ads";
+  let note = "This phone has " + n + " saved " + word + " that " + (n === 1 ? "is" : "are") + " not on the live site yet.";
+  let action;
+  if (listingsStatus === "error") {
+    note += " They can be published after the live list loads. Refresh once the Firestore message above is resolved.";
+    action = '<a class="btn btn-gold" href="#login">Owner sign in</a>';
+    if (isLoggedIn()) action = '<button type="button" class="btn btn-gold" data-publish-saved="1"'+(migrateBusy ? " disabled" : "")+'>'+(migrateBusy ? "Publishing…" : "Publish my saved ads to live site")+'</button>';
+  } else if (isAdmin()) {
+    note += " Publish them once so every visitor can see them. Ads already on the live site are skipped.";
+    action = '<button type="button" class="btn btn-gold" data-publish-saved="1"'+(migrateBusy ? " disabled" : "")+'>'+(migrateBusy ? "Publishing…" : "Publish my saved ads to live site")+'</button>';
+  } else if (isLoggedIn()) {
+    note += " Publish them so everyone can see them immediately.";
+    action = '<button type="button" class="btn btn-gold" data-publish-saved="1"'+(migrateBusy ? " disabled" : "")+'>'+(migrateBusy ? "Publishing…" : "Publish saved ads to live site")+'</button>';
+  } else {
+    note += " Sign in as the site owner, then publish them.";
+    action = '<a class="btn btn-gold" href="#login">Owner sign in</a>';
+  }
+  return '<div class="migrate-box"><p>'+esc(note)+'</p>'+action+'</div>';
+}
+function paintListingsChrome(){
+  ["homeLiveStatus", "searchLiveStatus", "myLiveStatus"].forEach(id => {
+    const el = $(id);
+    if (el) el.innerHTML = statusBlock();
+  });
+  ["homeMigrate", "myMigrate"].forEach(id => {
+    const el = $(id);
+    if (el) el.innerHTML = migrateBlock();
+  });
+}
+function onListingsChanged(){
+  paintListingsChrome();
+  const page = currentPage();
+  if (page === "detail") {
+    const id = decodeURIComponent((location.hash || "").replace(/^#detail\//, ""));
+    if (detailStamp(id) !== lastDetailStamp) renderDetail(id);
+    renderCompareUi();
+    return;
+  }
+  if (page === "home" || page === "search" || page === "my-listings" || page === "compare") rerenderCurrent();
+}
+function normalizeFromCloud(snapDoc){
+  const data = snapDoc.data() || {};
+  const item = Object.assign({ id: snapDoc.id }, data);
+  if (item.createdAt && typeof item.createdAt.toMillis === "function") item.createdAt = item.createdAt.toMillis();
+  if (item.updatedAt && typeof item.updatedAt.toMillis === "function") item.updatedAt = item.updatedAt.toMillis();
+  const migrated = migrateListings([item]);
+  if (!migrated.list.length) return null;
+  const next = migrated.list[0];
+  next.id = snapDoc.id;
+  if (data.boundAt) next.boundAt = data.boundAt;
+  return next;
+}
+async function publishSavedAds(items){
+  if (migrateBusy) return;
+  if (!isLoggedIn()) { location.hash = "login"; return; }
+  migrateBusy = true;
+  paintListingsChrome();
+  let published = 0, skipped = 0, failed = 0, lastErr = null;
+  try {
+    await ensureFirestore();
+    const seen = {};
+    listingsCache.forEach(x => { seen[x.id] = true; if (x.localId) seen[x.localId] = true; });
+    for (const raw of items || []) {
+      let id = safeListingId(raw && raw.id);
+      if (id && (seen[id] || seen[raw.id])) { skipped++; continue; }
+      if (!id) id = makeListingId();
+      try {
+        const existing = await fsFns.getDoc(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id));
+        if (existing.exists()) { seen[id] = true; skipped++; continue; }
+        const session = getSession() || {};
+        const payload = await payloadFromForm(raw, {
+          ownerId: raw.ownerId || session.userId || session.email || "local",
+          ownerName: raw.ownerName || session.name || "",
+          ownerEmail: raw.ownerEmail || session.email || "",
+          createdAt: raw.createdAt,
+          updatedAt: Date.now(),
+          localId: String(raw.id || id)
+        });
+        await createExchangeListing(id, payload);
+        seen[id] = true;
+        if (raw.id) seen[raw.id] = true;
+        published++;
+      } catch (err) {
+        failed++;
+        lastErr = err;
+      }
+    }
+  } catch (err) {
+    failed++;
+    lastErr = err;
+  }
+  migrateBusy = false;
+  paintListingsChrome();
+  if (published) toast("Published " + published + " saved ad" + (published === 1 ? "" : "s") + " to the live site");
+  else if (!failed && skipped) toast("Those saved ads are already on the live site");
+  if (failed) toast(firestoreErrorMessage(lastErr, "publish"), 7000);
+}
+async function maybeAutoMigrate(){
+  if (autoMigrateStarted || migrateBusy) return;
+  if (!isAdmin() || listingsStatus !== "ready") return;
+  const pending = unpublishedLocalListings();
+  if (!pending.length) return;
+  autoMigrateStarted = true;
+  await publishSavedAds(pending);
+}
+async function bootExchangeListings(){
+  if (listingsBooted) return;
+  listingsBooted = true;
+  try {
+    await ensureFirestore();
+    fsFns.onSnapshot(fsFns.collection(firestoreDb, EXCHANGE_COLLECTION), snap => {
+      const next = [];
+      snap.docs.forEach(d => {
+        const item = normalizeFromCloud(d);
+        if (item) next.push(item);
+      });
+      next.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      listingsCache = next;
+      listingsStatus = "ready";
+      listingsError = "";
+      onListingsChanged();
+      maybeAutoMigrate();
+    }, err => {
+      listingsStatus = "error";
+      listingsError = firestoreErrorMessage(err, "load");
+      listingsCache = [];
+      onListingsChanged();
+    });
+    setTimeout(() => {
+      if (listingsStatus !== "loading") return;
+      listingsStatus = "error";
+      listingsError = "Live listings are taking too long. Check your connection. If this keeps happening, publish firestore.rules in Firebase Console → Firestore → Rules, then refresh.";
+      onListingsChanged();
+    }, 12000);
+  } catch (e) {
+    listingsStatus = "error";
+    listingsError = "Could not open Firestore. Check your connection and refresh.";
+    onListingsChanged();
+  }
+}
+
 /* ===== owner auth (Firebase Google, same allowlist as the auction) ===== */
 const FIREBASE_APP_URL = "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 const FIREBASE_AUTH_URL = "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+const FIREBASE_FIRESTORE_URL = "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 const firebaseConfig = {
   apiKey: "AIzaSyAWKCuykwlT3Y4SKTxpWLnD9DNKSd8sADY",
   authDomain: "property-auctions.firebaseapp.com",
@@ -2122,9 +2658,15 @@ const firebaseConfig = {
   appId: "1:841919042709:web:7b4472e9beade09551b79c",
   measurementId: "G-2DBH5L4NM1"
 };
+let firebaseApp = null;
 let firebaseAuth = null;
 let googleProvider = null;
 let authFns = null;
+let firebaseBoot = null;
+let firestoreDb = null;
+let fsFns = null;
+let firestoreBoot = null;
+let listingsBooted = false;
 let ownerAuthReady = false;
 let ownerSignInAttempt = false;
 
@@ -2135,16 +2677,58 @@ function isAllowlistedAdmin(user){
   if (!user || !user.email || user.emailVerified !== true) return false;
   return adminAllowlist().includes(String(user.email).toLowerCase());
 }
-async function ensureFirebaseAuth(){
-  if (firebaseAuth && authFns) return firebaseAuth;
-  const appMod = await import(FIREBASE_APP_URL);
-  const authMod = await import(FIREBASE_AUTH_URL);
-  const app = appMod.initializeApp(firebaseConfig);
-  firebaseAuth = authMod.getAuth(app);
-  googleProvider = new authMod.GoogleAuthProvider();
-  googleProvider.setCustomParameters({ prompt: "select_account" });
-  authFns = authMod;
-  return firebaseAuth;
+function ensureFirebaseAuth(){
+  if (firebaseAuth && authFns && firebaseApp) return Promise.resolve(firebaseAuth);
+  if (!firebaseBoot) {
+    firebaseBoot = (async () => {
+      try {
+        const appMod = await import(FIREBASE_APP_URL);
+        const authMod = await import(FIREBASE_AUTH_URL);
+        if (!firebaseApp) firebaseApp = appMod.initializeApp(firebaseConfig);
+        firebaseAuth = authMod.getAuth(firebaseApp);
+        googleProvider = new authMod.GoogleAuthProvider();
+        googleProvider.setCustomParameters({ prompt: "select_account" });
+        authFns = authMod;
+        return firebaseAuth;
+      } catch (e) {
+        firebaseBoot = null;
+        throw e;
+      }
+    })();
+  }
+  return firebaseBoot;
+}
+function ensureFirestore(){
+  if (firestoreDb && fsFns) return Promise.resolve(firestoreDb);
+  if (!firestoreBoot) {
+    firestoreBoot = (async () => {
+      try {
+        await ensureFirebaseAuth();
+        const fs = await import(FIREBASE_FIRESTORE_URL);
+        if (!firestoreDb) {
+          firestoreDb = fs.initializeFirestore(firebaseApp, { experimentalAutoDetectLongPolling: true });
+          fsFns = fs;
+        }
+        return firestoreDb;
+      } catch (e) {
+        firestoreBoot = null;
+        throw e;
+      }
+    })();
+  }
+  return firestoreBoot;
+}
+function refreshAfterAuth(ownerJustSignedIn){
+  updateAuthUi();
+  if (ownerJustSignedIn) maybeAutoMigrate();
+  const page = currentPage();
+  if (page === "login" && ownerJustSignedIn) {
+    toast("Logged in as owner");
+    location.hash = afterLoginHash || "home";
+    return;
+  }
+  if (page === "leads") route();
+  else rerenderCurrent();
 }
 function grantOwnerSession(user){
   setSession({
@@ -2169,13 +2753,7 @@ async function bootOwnerAuth(){
         ownerSignInAttempt = false;
         grantOwnerSession(user);
         ownerAuthReady = true;
-        updateAuthUi();
-        if (currentPage() === "login") {
-          toast("Logged in as owner");
-          location.hash = afterLoginHash || "home";
-        } else if (currentPage() === "leads") {
-          route();
-        }
+        refreshAfterAuth(true);
         return;
       }
       if (user && ownerSignInAttempt) {
@@ -2186,14 +2764,12 @@ async function bootOwnerAuth(){
       }
       clearAdminSession();
       ownerAuthReady = true;
-      updateAuthUi();
-      if (currentPage() === "leads") route();
+      refreshAfterAuth(false);
     });
   } catch (e) {
     clearAdminSession();
     ownerAuthReady = true;
-    updateAuthUi();
-    if (currentPage() === "leads") route();
+    refreshAfterAuth(false);
   }
 }
 async function startOwnerGoogleSignIn(){
@@ -2415,10 +2991,18 @@ function onGridClick(e){
     e.preventDefault();
     const id = e.target.closest("[data-del]").getAttribute("data-del");
     if (!confirm("Delete this listing?")) return;
-    saveListings(getListings().filter(x => x.id !== id));
-    saveCompare(getCompare().filter(x => x !== id));
-    toast("Listing deleted");
-    rerenderCurrent();
+    const item = findListing(id);
+    if (item && !canManage(item)) {
+      toast("Only the site owner can delete someone else's ad.", 5000);
+      return;
+    }
+    deleteExchangeListing(id).then(() => {
+      saveCompare(getCompare().filter(x => x !== id));
+      toast("Listing deleted from the live site");
+      rerenderCurrent();
+    }).catch(err => {
+      toast(firestoreErrorMessage(err, "delete"), 6500);
+    });
     return;
   }
   if (stop) return;
@@ -2472,7 +3056,14 @@ function bind(){
   });
   $("loginForm").addEventListener("submit", onLogin);
   $("ownerGoogleBtn").addEventListener("click", startOwnerGoogleSignIn);
+  document.addEventListener("click", e => {
+    const btn = e.target.closest && e.target.closest("[data-publish-saved]");
+    if (!btn) return;
+    e.preventDefault();
+    publishSavedAds(unpublishedLocalListings());
+  });
   bootOwnerAuth();
+  bootExchangeListings();
   $("signupForm").addEventListener("submit", onSignup);
   $("navLogout").addEventListener("click", logout);
   $("tabLogin").addEventListener("click", () => {
@@ -2493,7 +3084,12 @@ function bind(){
     if (e.target.closest("[data-compare]")) onGridClick(e);
   });
   $("btnExport").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(getListings(), null, 2)], {type:"application/json"});
+    const clean = getListings().map(x => {
+      const o = Object.assign({}, x);
+      delete o.boundAt;
+      return o;
+    });
+    const blob = new Blob([JSON.stringify(clean, null, 2)], {type:"application/json"});
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "listings.json";
@@ -2508,10 +3104,13 @@ document.addEventListener("DOMContentLoaded", bind);
 
 /* test hooks — no secrets emailed; hashes stay in localStorage only */
 window.__PE__ = {
-  CONFIG, KEYS, CATEGORIES, CITIES, PURPOSES, GROUPS,
+  CONFIG, KEYS, CATEGORIES, CITIES, PURPOSES, GROUPS, EXCHANGE_COLLECTION,
   isPlaceholderKey, sanitizeEmailPayload, sha256Hex, mapsLink, karachiTime,
   parsePKR, formatPKR, filteredListings, photosOf,
   getListings, getLeads, getUsers, getSession, getCompare,
+  getListingsStatus(){ return listingsStatus; },
+  getListingsError(){ return listingsError; },
+  recompressDataUrl, PHOTO_MAX_PX, PHOTO_QUALITY, PHOTO_MAX_BYTES,
   getPhotoList(){ return photoList.slice(); },
   getLastNotify(){ return lastNotify; },
   getAddLocation(){ return addLocation; },
