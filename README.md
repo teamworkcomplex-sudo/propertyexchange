@@ -3,7 +3,15 @@
 Pakistan-wide property & vehicle exchange platform in Urdu.
 پاکستان بھر میں پراپرٹی اور گاڑیوں کی خرید، فروخت، کرایہ اور تبادلے کا پلیٹ فارم۔
 
-🌐 **Live site:** https://teamworkcomplex-sudo.github.io/property-exchange/
+🌐 **Live site:** https://zameenexchange.com/
+🌐 **Auctions:** https://zameenexchange.com/auction/
+
+## Firebase Authorized Domains
+
+In Firebase Console → Authentication → Settings → Authorized domains, add:
+
+- `zameenexchange.com`
+- `www.zameenexchange.com`
 
 ## Features
 - **Have / Want listings:** add what you have (میرے پاس ہے) and what you want in exchange (مجھے چاہیے)
