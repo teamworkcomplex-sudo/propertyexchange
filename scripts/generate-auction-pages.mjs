@@ -19,7 +19,11 @@ const ROOT_STATIC = [
   "/terms.html",
   "/islamabad-property-exchange.html",
   "/rawalpindi-property-exchange.html",
-  "/taxila-hill-view-property.html"
+  "/taxila-hill-view-property.html",
+  /* Hand-written guides. Keep these paths so a later sitemap rewrite does not drop them. */
+  "/how-property-exchange-works-pakistan.html",
+  "/islamabad-rawalpindi-plot-house-exchange-guide.html",
+  "/property-exchange-checklist-pakistan.html"
 ];
 const WHATSAPP_E164 = "923458514492";
 const CALL_TEL = "03458514492";
