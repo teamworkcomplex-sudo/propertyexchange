@@ -594,13 +594,6 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
     <a href="contact.html">Contact</a>
     <a href="privacy-policy.html">Privacy</a>
     <a href="terms.html">Terms</a>
-    <a href="islamabad-property-exchange.html">Islamabad</a>
-    <a href="rawalpindi-property-exchange.html">Rawalpindi</a>
-    <a href="taxila-hill-view-property.html">Taxila Hill View</a>
-    <a href="#guides">Guides</a>
-    <a href="how-property-exchange-works-pakistan.html">How exchange works</a>
-    <a href="islamabad-rawalpindi-plot-house-exchange-guide.html">Twin cities</a>
-    <a href="property-exchange-checklist-pakistan.html">Checklist</a>
   </div>
 </nav>
 <main id="main">
@@ -670,7 +663,6 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
     <div class="block-head"><div><span class="kicker">Locations</span><h2>Popular cities</h2><p>See exchange offers in your city.</p></div></div>
     <div class="cities" id="cityGrid"></div>
     <div class="city-chips" id="cityChips"></div>
-    <p class="area-links">Property exchange pages: <a href="islamabad-property-exchange.html">Islamabad</a>, <a href="rawalpindi-property-exchange.html">Rawalpindi</a> and <a href="taxila-hill-view-property.html">Taxila Hill View</a>. Guides: <a href="how-property-exchange-works-pakistan.html">how an exchange works</a>, <a href="islamabad-rawalpindi-plot-house-exchange-guide.html">Islamabad and Rawalpindi</a>, <a href="property-exchange-checklist-pakistan.html">verification checklist</a>.</p>
   </div>
 
   <div class="wrap block" style="padding-top:0">
@@ -738,7 +730,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
   </div>
 
   <div class="wrap block" style="padding-top:0">
-    <div class="block-head"><div><span class="kicker">Simple process</span><h2>How the exchange works</h2><p>The short version is below. The <a href="how-property-exchange-works-pakistan.html">full guide</a> covers the cash difference and the papers.</p></div></div>
+    <div class="block-head"><div><span class="kicker">Simple process</span><h2>How the exchange works</h2></div></div>
     <div class="steps">
       <div class="step"><div class="n">1</div><h3>List your property</h3><p>Describe what you have under “I Have” and what you’re looking for under “I Want”. Add up to 6 photos.</p></div>
       <div class="step"><div class="n">2</div><h3>Search &amp; compare</h3><p>Filter by city, category and value, and compare 2–3 offers side by side.</p></div>
@@ -759,11 +751,6 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
       <p>A property exchange in Islamabad is often a sector plot or a flat offered against a house. A plot exchange in Rawalpindi is often a plot, a flat or a house offered inside the twin cities. A house for exchange in Pakistan can be matched with another house, a plot or a shop. The two owners talk to each other on the phone, on WhatsApp or through the inquiry form. That is a direct owner property swap. Team Work Complex Pvt. Ltd. does not take the payment on this website.</p>
       <p>A Taxila Hill View plot exchange uses the same form. List the marla and say whether you want Islamabad, Rawalpindi or another plot in the scheme. When the company has placed a property on the weekly board, the live property auction in Islamabad or Rawalpindi shows the minimum bid, how much a new bid must rise, and the closing time in Pakistan Standard Time. You can bid in money or offer your own property.</p>
       <p class="seo-ur" lang="ur" dir="rtl">پاکستان میں جائیداد کا تبادلہ مالک سے مالک ہوتا ہے۔ اسلام آباد میں پراپرٹی ایکسچینج، راولپنڈی میں پلاٹ ایکسچینج، یا ٹیکسلا ہل ویو کا پلاٹ بدلتے وقت لکھیں کہ پاس کیا ہے، بدلے میں کیا چاہیے، اور فرق کی رقم کون دے گا۔ لائیو نیلامی ہفتہ وار بورڈ پر کھلتی ہے۔</p>
-    </div>
-    <div class="guide-grid">
-      <a class="guide-card" href="how-property-exchange-works-pakistan.html"><b>How property exchange works</b><span>Barter, the cash difference, and how to post a free ad in Pakistan.</span></a>
-      <a class="guide-card" href="islamabad-rawalpindi-plot-house-exchange-guide.html"><b>Islamabad and Rawalpindi</b><span>Plots, houses and flats between the twin cities, and how to compare value.</span></a>
-      <a class="guide-card" href="property-exchange-checklist-pakistan.html"><b>Checklist before you swap</b><span>Registry, fard, NOC, possession and transfer, in English and Urdu.</span></a>
     </div>
   </div>
 
@@ -1270,6 +1257,8 @@ const MAX_PHOTOS = 6;
 const PHOTO_MAX_PX = 900;
 const PHOTO_QUALITY = 0.72;
 const PHOTO_MAX_BYTES = 120000;
+/* Character length of the data URL, not decoded bytes. Rules reject a URL near 160k. */
+const PHOTO_URL_MAX = 140000;
 const LISTING_DOC_BUDGET = 900000;
 const EXCHANGE_COLLECTION = "exchangeListings";
 
@@ -2097,6 +2086,9 @@ function dataUrlBytes(dataUrl){
   const b64 = i >= 0 ? String(dataUrl).slice(i + 1) : String(dataUrl);
   return Math.floor(b64.length * 0.75);
 }
+function photoUrlTooBig(url, maxBytes){
+  return dataUrlBytes(url) > maxBytes || String(url).length > PHOTO_URL_MAX;
+}
 function loadHtmlImage(src){
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -2122,7 +2114,7 @@ function canvasToJpegUnder(canvas, maxBytes, startQ){
   let q = startQ;
   let out = canvas.toDataURL("image/jpeg", q);
   let guard = 0;
-  while (dataUrlBytes(out) > maxBytes && q > 0.46 && guard < 6) {
+  while (photoUrlTooBig(out, maxBytes) && q > 0.46 && guard < 8) {
     q = Math.round((q - 0.08) * 100) / 100;
     out = canvas.toDataURL("image/jpeg", q);
     guard++;
@@ -2136,13 +2128,13 @@ async function recompressDataUrl(dataUrl, maxBytes, maxPx){
   let canvas = drawScaled(img, px);
   let out = canvasToJpegUnder(canvas, maxBytes, PHOTO_QUALITY);
   let guard = 0;
-  while (dataUrlBytes(out) > maxBytes && px > 360 && guard < 5) {
+  while (photoUrlTooBig(out, maxBytes) && px > 280 && guard < 6) {
     guard++;
     px = Math.round(px * 0.8);
     canvas = drawScaled(img, px);
     out = canvasToJpegUnder(canvas, maxBytes, Math.max(0.5, PHOTO_QUALITY - guard * 0.06));
   }
-  if (dataUrlBytes(out) > maxBytes) throw new Error("photo-too-large");
+  if (photoUrlTooBig(out, maxBytes)) throw new Error("photo-too-large");
   return out;
 }
 function compressImage(file){
@@ -2462,18 +2454,26 @@ function getEditorToken(id){
   const token = readEditorTokens()[id];
   return typeof token === "string" ? token : "";
 }
+function firestoreErrorDetail(err){
+  const code = String((err && err.code) || "").replace(/^firestore\//, "");
+  const raw = String((err && err.message) || "").replace(/\s+/g, " ").replace(/[A-Za-z0-9+/=]{40,}/g, "…").trim();
+  const detail = raw.slice(0, 160);
+  if (!code && !detail) return "";
+  return " [" + [code, detail].filter(Boolean).join(" — ") + "]";
+}
 function firestoreErrorMessage(err, action){
   const code = String((err && (err.code || err.message)) || "");
+  const detail = firestoreErrorDetail(err);
   if (err && err.message === "photo-too-large") return "One photo is still too large after compression. Remove a photo and try again.";
   if (err && err.message === "doc-too-large") return "This ad is too large to save. Firestore allows about 1 MB per listing. Remove a photo and try again.";
   if (err && err.message === "no-token") return "This ad can only be changed from the browser that posted it, or by the site owner.";
   if (code.indexOf("permission-denied") >= 0 || code.indexOf("insufficient") >= 0) {
-    return "Firestore blocked this " + action + ". In Firebase Console → Firestore → Rules, paste and publish firestore.rules. Visitors must be able to create an exchange ad and everyone must be able to read exchangeListings. Only the verified owner can edit or delete someone else's ad.";
+    return "Firestore blocked this " + action + ". In Firebase Console → Firestore → Rules, paste and publish firestore.rules. Visitors must be able to create an exchange ad and everyone must be able to read exchangeListings. Only the verified owner can edit or delete someone else's ad." + detail;
   }
   if (code.indexOf("unavailable") >= 0 || code.indexOf("deadline") >= 0 || code.indexOf("network") >= 0) {
-    return "Could not reach Firestore. Check your connection and try again.";
+    return "Could not reach Firestore. Check your connection and try again." + detail;
   }
-  return "Could not " + action + " this listing. Please try again.";
+  return "Could not " + action + " this listing. Please try again." + detail;
 }
 function listingFingerprint(x){
   return [clip(x && x.title, 140), String(x && x.createdAt || ""), clip(x && x.city, 80), clip(x && x.area, 120)].join("|").toLowerCase();
