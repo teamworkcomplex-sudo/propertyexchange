@@ -7,7 +7,7 @@ const require = createRequire(process.env.SHARP_REQUIRE_FROM || import.meta.url)
 const sharp = require("sharp");
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SITE = "https://teamworkcomplex-sudo.github.io/propertyexchange";
+const SITE = "https://zameenexchange.com";
 const AUCTION = SITE + "/auction/";
 /* Public host used by both sitemaps. Generated auction HTML keeps SITE. */
 const ORIGIN = "https://zameenexchange.com";
@@ -405,7 +405,7 @@ function pageHtml(prop, image, others) {
       var ua = navigator.userAgent || "";
       var bot = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|google|bing|embedly|quora|pinterest|slack|discord|twitter/i.test(ua);
       if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.register("../../sw.js", { scope: "/propertyexchange/auction/" }).catch(function () {});
+        navigator.serviceWorker.register("../../sw.js", { scope: "/auction/" }).catch(function () {});
       }
       if (!bot) location.replace(${JSON.stringify(appUrl)});
     })();
