@@ -336,8 +336,11 @@ function pageHtml(prop, image, others) {
     gtag('config', 'G-2DBH5L4NM1');
   </script>
   <link rel="manifest" href="../../manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="../../icon-192.png" sizes="192x192" />
-  <link rel="icon" href="/favicon.ico" />
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>${escapeHtml(fullTitle)}</title>
   <meta name="description" content="${escapeHtml(desc)}" />
   <link rel="canonical" href="${escapeHtml(pageUrl)}" />
@@ -465,13 +468,23 @@ async function main() {
   <text x="64" y="78" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="42" font-weight="700" fill="#0b2545">TWC</text>
 </svg>`;
   const icon = await sharp(Buffer.from(iconSvg)).png().toBuffer();
-  const icon32 = await sharp(icon).resize(32, 32).png().toBuffer();
   const card = await jpeg(Buffer.from(brandSvg(1200, 630, "Property exchange auctions in Pakistan")), 1200);
   await mkdir(join(ROOT, "auction"), { recursive: true });
   await writeFile(join(ROOT, "auction", "favicon.png"), icon);
   await writeFile(join(ROOT, "auction", "og-default.jpg"), card.buf);
-  const ico = pngIco(icon32, 32);
-  await writeFile(join(ROOT, "favicon.ico"), ico);
+  const brandIcon = await readFile(join(ROOT, "auction", "icon-512.png"));
+  const sizedPng = (size) => sharp(brandIcon).resize(size, size).png().toBuffer();
+  for (const [name, size] of [
+    ["favicon-48x48.png", 48],
+    ["favicon-96x96.png", 96],
+    ["favicon-192x192.png", 192],
+    ["apple-touch-icon.png", 180]
+  ]) {
+    await writeFile(join(ROOT, name), await sizedPng(size));
+  }
+  const icoImages = [];
+  for (const size of [16, 32, 48]) icoImages.push({ png: await sizedPng(size), size });
+  await writeFile(join(ROOT, "favicon.ico"), pngIco(icoImages));
 
   const dir = join(ROOT, "auction", "p");
   await mkdir(dir, { recursive: true });
@@ -579,19 +592,24 @@ async function updateHomepage(props) {
   await writeFile(path, html);
 }
 
-function pngIco(png, size) {
+function pngIco(images) {
   const header = Buffer.alloc(6);
   header.writeUInt16LE(0, 0);
   header.writeUInt16LE(1, 2);
-  header.writeUInt16LE(1, 4);
-  const entry = Buffer.alloc(16);
-  entry.writeUInt8(size >= 256 ? 0 : size, 0);
-  entry.writeUInt8(size >= 256 ? 0 : size, 1);
-  entry.writeUInt16LE(1, 4);
-  entry.writeUInt16LE(32, 6);
-  entry.writeUInt32LE(png.length, 8);
-  entry.writeUInt32LE(22, 12);
-  return Buffer.concat([header, entry, png]);
+  header.writeUInt16LE(images.length, 4);
+  let offset = 6 + images.length * 16;
+  const entries = images.map(({ png, size }) => {
+    const entry = Buffer.alloc(16);
+    entry.writeUInt8(size >= 256 ? 0 : size, 0);
+    entry.writeUInt8(size >= 256 ? 0 : size, 1);
+    entry.writeUInt16LE(1, 4);
+    entry.writeUInt16LE(32, 6);
+    entry.writeUInt32LE(png.length, 8);
+    entry.writeUInt32LE(offset, 12);
+    offset += png.length;
+    return entry;
+  });
+  return Buffer.concat([header, ...entries, ...images.map(({ png }) => png)]);
 }
 
 main().catch((err) => {
