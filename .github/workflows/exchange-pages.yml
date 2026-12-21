@@ -1,0 +1,46 @@
+name: Exchange share pages
+
+on:
+  schedule:
+    - cron: "27 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "exchange/**"
+      - "scripts/build-exchange-pages.mjs"
+      - ".github/workflows/exchange-pages.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: exchange-share-pages
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install image tools
+        run: npm install --prefix "$RUNNER_TEMP/seo" sharp
+      - name: Generate public exchange pages
+        env:
+          SHARP_REQUIRE_FROM: ${{ runner.temp }}/seo/package.json
+        run: node scripts/build-exchange-pages.mjs
+      - name: Commit generated pages when they change
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- exchange sitemap.xml
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Update exchange share pages"
+            git push
+          fi
