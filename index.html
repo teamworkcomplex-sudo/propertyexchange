@@ -333,6 +333,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
 .listings-status.err{background:#fff1f2;border-color:#fecdd3;color:var(--danger)}
 .migrate-box{margin:0 0 16px;padding:14px 16px;border-radius:14px;background:#fff;border:1px solid var(--gold);box-shadow:var(--s1);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .migrate-box p{margin:0;color:var(--ink2);flex:1;min-width:min(100%,220px)}
+.migrate-actions{display:flex;gap:8px;flex-wrap:wrap}
 
 /* steps / cta */
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
@@ -1266,6 +1267,9 @@ const PHOTO_MAX_BYTES = 120000;
 /* Character length of the data URL, not decoded bytes. Rules reject a URL near 160k. */
 const PHOTO_URL_MAX = 140000;
 const LISTING_DOC_BUDGET = 900000;
+/* firestore.rules photosBytes() sums photo string lengths and rejects > 900000. */
+const PHOTOS_BYTES_BUDGET = 850000;
+const JPEG_PHOTO_PREFIX = "data:image/jpeg;base64,";
 const EXCHANGE_COLLECTION = "exchangeListings";
 
 const GROUPS = [
@@ -1477,7 +1481,6 @@ let listingsCache = [];
 let listingsStatus = "loading";
 let listingsError = "";
 let migrateBusy = false;
-let autoMigrateStarted = false;
 let lastDetailStamp = "";
 
 function getListings(){ return listingsCache; }
@@ -2441,16 +2444,15 @@ async function onAddSubmit(e){
       ownerId: previous.ownerId,
       ownerName: previous.ownerName || "",
       ownerEmail: previous.ownerEmail || "",
-      createdAt: Math.round(Number(previous.createdAt)) || Date.now(),
+      createdAt: previous.createdAt,
       updatedAt: Date.now(),
-      localId: previous.localId || ""
+      localId: previous.localId || undefined
     } : {
       ownerId: session.userId || session.email || "user",
       ownerName: session.name || "",
       ownerEmail: session.email || "",
       createdAt: Date.now(),
-      updatedAt: Date.now(),
-      localId: ""
+      updatedAt: Date.now()
     };
     const payload = await payloadFromForm(data, meta);
     if (previous) {
@@ -2539,9 +2541,17 @@ async function onLeadSubmit(e){
    plan can store them without Firebase Storage. A create is live immediately. */
 function clip(s, n){ return String(s == null ? "" : s).trim().slice(0, n); }
 function asMillis(n){
-  const v = Math.round(Number(n));
-  if (!isFinite(v) || v < 1500000000001 || v > 2499999999999) return Date.now();
+  const v = Math.floor(Number(n));
+  if (!isFinite(v) || v <= 1500000000000 || v >= 2500000000000) return Math.floor(Date.now());
   return v;
+}
+function exactMillis(n){
+  const v = Math.floor(Number(n));
+  if (!isFinite(v) || v <= 1500000000000 || v >= 2500000000000) return 0;
+  return v;
+}
+function isFirestoreTimestamp(value){
+  return !!(value && typeof value === "object" && typeof value.toMillis === "function");
 }
 function knownCategory(c){
   const id = clip(c, 40);
@@ -2573,26 +2583,30 @@ function getEditorToken(id){
   const token = readEditorTokens()[id];
   return typeof token === "string" ? token : "";
 }
-function firestoreErrorDetail(err){
-  const code = String((err && err.code) || "").replace(/^firestore\//, "");
-  const raw = String((err && err.message) || "").replace(/\s+/g, " ").replace(/[A-Za-z0-9+/=]{40,}/g, "…").trim();
-  const detail = raw.slice(0, 160);
-  if (!code && !detail) return "";
-  return " [" + [code, detail].filter(Boolean).join(" — ") + "]";
+function firestoreErrorCode(err){
+  const code = String((err && err.code) || "").replace(/^firestore\//, "").trim();
+  if (code) return code;
+  const msg = String((err && err.message) || "");
+  if (msg.indexOf("permission-denied") >= 0 || msg.indexOf("insufficient") >= 0) return "permission-denied";
+  if (msg.indexOf("unavailable") >= 0) return "unavailable";
+  return "";
 }
 function firestoreErrorMessage(err, action){
   const code = String((err && (err.code || err.message)) || "");
-  const detail = firestoreErrorDetail(err);
+  const shortCode = firestoreErrorCode(err);
+  const suffix = shortCode ? " [" + shortCode + "]" : "";
   if (err && err.message === "photo-too-large") return "One photo is still too large after compression. Remove a photo and try again.";
   if (err && err.message === "doc-too-large") return "This ad is too large to save. Firestore allows about 1 MB per listing. Remove a photo and try again.";
   if (err && err.message === "no-token") return "This ad can only be changed from the browser that posted it, or by the site owner.";
   if (code.indexOf("permission-denied") >= 0 || code.indexOf("insufficient") >= 0) {
-    return "Firestore blocked this " + action + ". In Firebase Console → Firestore → Rules, paste and publish firestore.rules. Visitors must be able to create an exchange ad and everyone must be able to read exchangeListings. Only the verified owner can edit or delete someone else's ad." + detail;
+    if (action === "load") return "Could not load listings right now. Please refresh and try again." + suffix;
+    if (action === "delete") return "Could not delete right now. Please sign in again and retry." + suffix;
+    return "Could not save right now. Please sign in again or check your ad fields and retry." + suffix;
   }
   if (code.indexOf("unavailable") >= 0 || code.indexOf("deadline") >= 0 || code.indexOf("network") >= 0) {
-    return "Could not reach Firestore. Check your connection and try again." + detail;
+    return "Could not reach the live site. Check your connection and try again." + suffix;
   }
-  return "Could not " + action + " this listing. Please try again." + detail;
+  return "Could not " + action + " this listing. Please try again." + suffix;
 }
 function listingFingerprint(x){
   return [clip(x && x.title, 140), String(x && x.createdAt || ""), clip(x && x.city, 80), clip(x && x.area, 120)].join("|").toLowerCase();
@@ -2616,8 +2630,37 @@ function sourcePhotos(data){
   if (data) [data.photo, data.photoUrl].forEach(p => { if (p && arr.indexOf(p) < 0) arr.push(p); });
   return arr.slice(0, MAX_PHOTOS);
 }
+function jpegPhotoOk(p){
+  return typeof p === "string"
+    && p.length >= 24
+    && p.length <= 180000
+    && p.slice(0, 23) === JPEG_PHOTO_PREFIX;
+}
+function httpsPhotoOk(p){
+  return typeof p === "string"
+    && p.length >= 16
+    && p.length <= 480
+    && p.slice(0, 8) === "https://"
+    && p.indexOf(" ") < 0;
+}
+function photosByteLength(list){
+  let n = 0;
+  (Array.isArray(list) ? list : []).forEach(p => { n += String(p || "").length; });
+  return n;
+}
+function keepValidPhotos(list){
+  return (Array.isArray(list) ? list : []).filter(p => jpegPhotoOk(p) || httpsPhotoOk(p)).slice(0, MAX_PHOTOS);
+}
+function validListingLocation(loc){
+  if (!loc || typeof loc !== "object") return null;
+  const lat = Number(loc.lat), lng = Number(loc.lng);
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat: lat, lng: lng };
+}
 function buildExchangePayload(data, meta){
   meta = meta || {};
+  data = data || {};
   const payload = {
     title: clip(data.title, 140) || "Exchange listing",
     category: knownCategory(data.category) || "other",
@@ -2649,21 +2692,16 @@ function buildExchangePayload(data, meta){
     createdAt: asMillis(meta.createdAt),
     updatedAt: asMillis(meta.updatedAt)
   };
-  if (!payload.city) {
-    payload.city = "Other";
-    if (!payload.cityOther) payload.cityOther = payload.area || "Pakistan";
-  }
-  if (payload.city === "Other" && !payload.cityOther) payload.cityOther = payload.area || "Pakistan";
+  if (!payload.city) payload.city = "Islamabad";
+  if (payload.city === "Other" && !payload.cityOther) payload.cityOther = "Pakistan";
   if (!payload.wantCategory && !payload.wantCity && !payload.wantNotes) {
-    payload.wantNotes = payload.desc || "Open to exchange offers";
+    payload.wantNotes = "Open to property exchange offers";
   }
   const localId = clip(meta.localId, 80);
   if (localId) payload.localId = localId;
   if (claimsOwnerMailbox(payload.ownerEmail) && !liveOwnerUser()) payload.ownerEmail = "";
-  if (data.location && isFinite(Number(data.location.lat)) && isFinite(Number(data.location.lng))) {
-    const lat = Number(data.location.lat), lng = Number(data.location.lng);
-    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) payload.location = { lat: lat, lng: lng };
-  }
+  const location = validListingLocation(data.location);
+  if (location) payload.location = location;
   return payload;
 }
 function listingDocBytes(payload){
@@ -2675,33 +2713,108 @@ function listingDocBytes(payload){
 async function fitListingPhotos(payload){
   const src = Array.isArray(payload.photos) ? payload.photos.slice(0, MAX_PHOTOS) : [];
   const next = [];
-  for (const p of src) {
-    if (typeof p !== "string" || !p) continue;
-    if (/^https:\/\//i.test(p)) {
-      if (p.length <= 480 && p.indexOf(" ") < 0) next.push(p);
+  for (const raw of src) {
+    if (typeof raw !== "string" || !raw) continue;
+    const p = raw.trim();
+    if (p.slice(0, 8) === "https://") {
+      if (httpsPhotoOk(p)) next.push(p);
       continue;
     }
-    if (p.indexOf("data:image/") === 0) next.push(await recompressDataUrl(p, PHOTO_MAX_BYTES, PHOTO_MAX_PX));
+    if (p.indexOf("data:image/") !== 0) continue;
+    try {
+      let jpeg = p;
+      if (!jpegPhotoOk(p) || p.length > PHOTO_URL_MAX) {
+        jpeg = await recompressDataUrl(p, PHOTO_MAX_BYTES, PHOTO_MAX_PX);
+      }
+      if (jpegPhotoOk(jpeg)) next.push(jpeg);
+    } catch (e) { /* drop photos that cannot become a rules-safe JPEG */ }
   }
-  payload.photos = next;
+  payload.photos = keepValidPhotos(next);
   let guard = 0;
-  while (listingDocBytes(payload) > LISTING_DOC_BUDGET && guard < 4) {
+  while ((photosByteLength(payload.photos) > PHOTOS_BYTES_BUDGET || listingDocBytes(payload) > LISTING_DOC_BUDGET) && guard < 6) {
     guard++;
     const maxBytes = Math.max(25000, Math.floor(PHOTO_MAX_BYTES * Math.pow(0.65, guard)));
     const maxPx = Math.max(360, Math.round(PHOTO_MAX_PX * Math.pow(0.8, guard)));
     const shrunk = [];
     for (const p of payload.photos) {
-      if (p.indexOf("data:image/") === 0) shrunk.push(await recompressDataUrl(p, maxBytes, maxPx));
-      else shrunk.push(p);
+      if (typeof p === "string" && p.indexOf("data:image/") === 0) {
+        try { shrunk.push(await recompressDataUrl(p, maxBytes, maxPx)); }
+        catch (e) { /* drop a photo that still cannot shrink enough */ }
+      } else if (httpsPhotoOk(p)) {
+        shrunk.push(p);
+      }
     }
-    payload.photos = shrunk;
+    payload.photos = keepValidPhotos(shrunk);
   }
+  while (payload.photos.length && photosByteLength(payload.photos) > PHOTOS_BYTES_BUDGET) {
+    payload.photos.pop();
+  }
+  payload.photos = keepValidPhotos(payload.photos);
   if (listingDocBytes(payload) > LISTING_DOC_BUDGET) throw new Error("doc-too-large");
+}
+function sanitizeExchangeWrite(payload){
+  payload = payload || {};
+  const body = {
+    title: clip(payload.title, 140) || "Exchange listing",
+    category: knownCategory(payload.category) || "other",
+    purpose: "exchange",
+    city: clip(payload.city, 80) || "Islamabad",
+    cityOther: clip(payload.cityOther, 80),
+    area: clip(payload.area, 120),
+    price: clip(payload.price, 80),
+    size: clip(payload.size, 80),
+    beds: clip(payload.beds, 8),
+    baths: clip(payload.baths, 8),
+    furnish: clip(payload.furnish, 24),
+    make: clip(payload.make, 40),
+    model: clip(payload.model, 40),
+    year: clip(payload.year, 8),
+    mileage: clip(payload.mileage, 16),
+    amenities: (Array.isArray(payload.amenities) ? payload.amenities : []).map(a => clip(a, 40)).filter(Boolean).slice(0, 10),
+    photos: keepValidPhotos(payload.photos),
+    whatsapp: clip(payload.whatsapp || CONFIG.DEFAULT_WHATSAPP, 20),
+    desc: clip(payload.desc, 2000),
+    wantCategory: knownCategory(payload.wantCategory),
+    wantCity: clip(payload.wantCity, 80),
+    wantCityOther: clip(payload.wantCityOther, 80),
+    wantBudget: clip(payload.wantBudget, 120),
+    wantNotes: clip(payload.wantNotes, 2000),
+    ownerId: clip(payload.ownerId, 80) || "local",
+    ownerName: clip(payload.ownerName, 80),
+    ownerEmail: clip(payload.ownerEmail, 120),
+    createdAt: asMillis(payload.createdAt),
+    updatedAt: asMillis(payload.updatedAt)
+  };
+  if (body.city === "Other" && !body.cityOther) body.cityOther = "Pakistan";
+  if (!body.wantCategory && !body.wantCity && !body.wantNotes) {
+    body.wantNotes = "Open to property exchange offers";
+  }
+  const localId = clip(payload.localId, 80);
+  if (localId) body.localId = localId;
+  const location = validListingLocation(payload.location);
+  if (location) body.location = location;
+  if (isFirestoreTimestamp(payload.boundAt)) body.boundAt = payload.boundAt;
+  return body;
+}
+function buildUpdateBody(previous, payload){
+  previous = previous || {};
+  const body = sanitizeExchangeWrite(payload);
+  const createdAt = exactMillis(previous.createdAt);
+  if (createdAt) body.createdAt = createdAt;
+  body.updatedAt = asMillis((payload && payload.updatedAt) || Date.now());
+  if (isFirestoreTimestamp(previous.boundAt)) body.boundAt = previous.boundAt;
+  else delete body.boundAt;
+  if (typeof previous.localId === "string" && clip(previous.localId, 80)) {
+    body.localId = clip(previous.localId, 80);
+  } else {
+    delete body.localId;
+  }
+  return body;
 }
 async function payloadFromForm(data, meta){
   const payload = buildExchangePayload(data, meta);
   await fitListingPhotos(payload);
-  return payload;
+  return sanitizeExchangeWrite(payload);
 }
 function rememberLiveListing(snapDoc){
   const item = normalizeFromCloud(snapDoc);
@@ -2718,7 +2831,7 @@ async function commitListingCreate(id, payload){
   const token = newEditorToken();
   const ref = fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id);
   const batch = fsFns.writeBatch(firestoreDb);
-  batch.set(ref, Object.assign({}, payload, { boundAt: fsFns.serverTimestamp() }));
+  batch.set(ref, Object.assign({}, sanitizeExchangeWrite(payload), { boundAt: fsFns.serverTimestamp() }));
   batch.set(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id, "access", "editor"), { token: token });
   await batch.commit();
   rememberEditorToken(id, token);
@@ -2728,7 +2841,7 @@ async function commitListingCreate(id, payload){
 async function createExchangeListing(id, payload){
   await ensureFirestore();
   await prepareExchangeWrite();
-  const body = Object.assign({}, payload);
+  const body = sanitizeExchangeWrite(payload);
   if (claimsOwnerMailbox(body.ownerEmail) && !liveOwnerUser()) body.ownerEmail = "";
   try {
     return await commitListingCreate(id, body);
@@ -2753,13 +2866,7 @@ async function updateExchangeListing(previous, payload){
   await ensureFirestore();
   await prepareExchangeWrite();
   const ref = fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, previous.id);
-  const body = Object.assign({}, payload, {
-    createdAt: asMillis(previous.createdAt || payload.createdAt),
-    updatedAt: asMillis(payload.updatedAt)
-  });
-  if (previous.boundAt) body.boundAt = previous.boundAt;
-  if (previous.localId) body.localId = clip(previous.localId, 80);
-  else delete body.localId;
+  const body = buildUpdateBody(previous, payload);
   const user = liveOwnerUser();
   if (user) {
     if (!body.boundAt) throw new Error("no-token");
@@ -2769,9 +2876,9 @@ async function updateExchangeListing(previous, payload){
   }
   const token = getEditorToken(previous.id);
   if (!token || !body.boundAt) throw new Error("no-token");
-  body.ownerId = clip(previous.ownerId || payload.ownerId, 80);
-  body.ownerName = clip(previous.ownerName || "", 80);
-  body.ownerEmail = clip(previous.ownerEmail || "", 120);
+  if (typeof previous.ownerId === "string" && previous.ownerId) body.ownerId = previous.ownerId;
+  if (typeof previous.ownerName === "string") body.ownerName = previous.ownerName;
+  if (typeof previous.ownerEmail === "string") body.ownerEmail = previous.ownerEmail;
   const batch = fsFns.writeBatch(firestoreDb);
   batch.set(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, previous.id, "access", "session"), {
     token: token,
@@ -2818,7 +2925,7 @@ function migrateBlock(){
   let note = "This phone has " + n + " saved " + word + " that " + (n === 1 ? "is" : "are") + " not on the live site yet.";
   let action;
   if (listingsStatus === "error") {
-    note += " They can be published after the live list loads. Refresh once the Firestore message above is resolved.";
+    note += " They can be published after the live list loads. Refresh once the message above is resolved.";
     action = '<a class="btn btn-gold" href="#login">Owner sign in</a>';
     if (isLoggedIn()) action = '<button type="button" class="btn btn-gold" data-publish-saved="1"'+(migrateBusy ? " disabled" : "")+'>'+(migrateBusy ? "Publishing…" : "Publish my saved ads to live site")+'</button>';
   } else if (isAdmin()) {
@@ -2831,7 +2938,18 @@ function migrateBlock(){
     note += " Sign in as the site owner, then publish them.";
     action = '<a class="btn btn-gold" href="#login">Owner sign in</a>';
   }
-  return '<div class="migrate-box"><p>'+esc(note)+'</p>'+action+'</div>';
+  const clearBtn = '<button type="button" class="btn btn-ghost" data-clear-drafts="1">Clear saved drafts</button>';
+  return '<div class="migrate-box"><p>'+esc(note)+'</p><div class="migrate-actions">'+action+clearBtn+'</div></div>';
+}
+function clearSavedDrafts(){
+  const pending = unpublishedLocalListings();
+  if (!pending.length) return;
+  const drop = {};
+  pending.forEach(x => { if (x && x.id) drop[x.id] = true; });
+  const kept = readLocalListings().filter(x => x && !drop[x.id]);
+  try { save(KEYS.listings, kept); } catch (e) {}
+  paintListingsChrome();
+  toast("Saved drafts cleared");
 }
 function paintListingsChrome(){
   ["homeLiveStatus", "searchLiveStatus", "myLiveStatus"].forEach(id => {
@@ -2859,11 +2977,17 @@ function normalizeFromCloud(snapDoc){
   const item = Object.assign({ id: snapDoc.id }, data);
   if (item.createdAt && typeof item.createdAt.toMillis === "function") item.createdAt = item.createdAt.toMillis();
   if (item.updatedAt && typeof item.updatedAt.toMillis === "function") item.updatedAt = item.updatedAt.toMillis();
+  /* Keep the original Firestore Timestamp. Converting boundAt to millis/Date
+     makes sameField("boundAt") fail with permission-denied on every edit. */
+  const boundAt = data.boundAt;
   const migrated = migrateListings([item]);
   if (!migrated.list.length) return null;
   const next = migrated.list[0];
   next.id = snapDoc.id;
-  if (data.boundAt) next.boundAt = data.boundAt;
+  if (boundAt) next.boundAt = boundAt;
+  else delete next.boundAt;
+  if (typeof data.localId === "string" && data.localId) next.localId = data.localId;
+  else delete next.localId;
   return next;
 }
 async function publishSavedAds(items){
@@ -2891,7 +3015,7 @@ async function publishSavedAds(items){
           ownerEmail: raw.ownerEmail || session.email || "",
           createdAt: raw.createdAt,
           updatedAt: Date.now(),
-          localId: String(raw.id || id)
+          localId: clip(raw.id || id, 80)
         });
         const savedId = await createExchangeListing(id, payload);
         seen[id] = true;
@@ -2913,14 +3037,6 @@ async function publishSavedAds(items){
   else if (!failed && skipped) toast("Those saved ads are already on the live site");
   if (failed) toast(firestoreErrorMessage(lastErr, "publish"), 7000);
 }
-async function maybeAutoMigrate(){
-  if (autoMigrateStarted || migrateBusy) return;
-  if (!isAdmin() || listingsStatus !== "ready") return;
-  const pending = unpublishedLocalListings();
-  if (!pending.length) return;
-  autoMigrateStarted = true;
-  await publishSavedAds(pending);
-}
 async function bootExchangeListings(){
   if (listingsBooted) return;
   listingsBooted = true;
@@ -2937,7 +3053,6 @@ async function bootExchangeListings(){
       listingsStatus = "ready";
       listingsError = "";
       onListingsChanged();
-      maybeAutoMigrate();
     }, err => {
       listingsStatus = "error";
       listingsError = firestoreErrorMessage(err, "load");
@@ -2947,7 +3062,7 @@ async function bootExchangeListings(){
     setTimeout(() => {
       if (listingsStatus !== "loading") return;
       listingsStatus = "error";
-      listingsError = "Live listings are taking too long. Check your connection. If this keeps happening, publish firestore.rules in Firebase Console → Firestore → Rules, then refresh.";
+      listingsError = "Live listings are taking too long. Check your connection and refresh.";
       onListingsChanged();
     }, 12000);
   } catch (e) {
@@ -3035,7 +3150,6 @@ function ensureFirestore(){
 }
 function refreshAfterAuth(ownerJustSignedIn){
   updateAuthUi();
-  if (ownerJustSignedIn) maybeAutoMigrate();
   const page = currentPage();
   if (page === "login" && ownerJustSignedIn) {
     toast("Logged in as owner");
@@ -3386,6 +3500,12 @@ function bind(){
   $("loginForm").addEventListener("submit", onLogin);
   $("ownerGoogleBtn").addEventListener("click", startOwnerGoogleSignIn);
   document.addEventListener("click", e => {
+    const clearBtn = e.target.closest && e.target.closest("[data-clear-drafts]");
+    if (clearBtn) {
+      e.preventDefault();
+      clearSavedDrafts();
+      return;
+    }
     const btn = e.target.closest && e.target.closest("[data-publish-saved]");
     if (!btn) return;
     e.preventDefault();
@@ -3450,7 +3570,11 @@ window.__PE__ = {
   getPhotoList(){ return photoList.slice(); },
   getLastNotify(){ return lastNotify; },
   getAddLocation(){ return addLocation; },
-  setAddLocation(loc){ addLocation = loc; }
+  setAddLocation(loc){ addLocation = loc; },
+  buildExchangePayload, fitListingPhotos, payloadFromForm, sanitizeExchangeWrite,
+  buildUpdateBody, normalizeFromCloud, unpublishedLocalListings, clearSavedDrafts,
+  firestoreErrorMessage, jpegPhotoOk, httpsPhotoOk, photosByteLength,
+  PHOTOS_BYTES_BUDGET, maybeAutoMigrate: null
 };
 </script>
 </body>
