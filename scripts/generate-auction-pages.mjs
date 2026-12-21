@@ -519,17 +519,48 @@ async function main() {
     { loc: ORIGIN + "/auction/policy.html", lastmod: homeLast },
     ...propertyUrls
   ];
+  const exchangeUrls = await exchangeSitemapUrls();
   const rootUrls = [
     { loc: ORIGIN + "/", lastmod: homeLast > STATIC_LASTMOD ? homeLast : STATIC_LASTMOD },
     { loc: ORIGIN + "/auction/", lastmod: homeLast },
     { loc: ORIGIN + "/auction/policy.html", lastmod: homeLast },
     ...ROOT_STATIC.map((path) => ({ loc: ORIGIN + path, lastmod: STATIC_LASTMOD })),
-    ...propertyUrls
+    ...propertyUrls,
+    ...exchangeUrls
   ];
   await writeFile(join(ROOT, "auction", "sitemap.xml"), sitemapXml(auctionUrls));
   await writeFile(join(ROOT, "sitemap.xml"), sitemapXml(rootUrls));
   await writeRobots();
   console.log(`Wrote ${properties.length} property page(s).`);
+}
+
+async function exchangeSitemapUrls() {
+  const urls = [];
+  try {
+    const raw = await readFile(join(ROOT, "exchange", "ids.json"), "utf8");
+    const data = JSON.parse(raw);
+    const pages = Array.isArray(data.pages) ? data.pages : (Array.isArray(data.ids) ? data.ids.map((id) => ({ id })) : []);
+    const indexLast = String(data.generatedAt || "").slice(0, 10);
+    if (pages.length) urls.push({ loc: ORIGIN + "/exchange/", lastmod: indexLast || STATIC_LASTMOD });
+    for (const page of pages) {
+      const id = String(page && page.id || "");
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) continue;
+      urls.push({
+        loc: ORIGIN + "/exchange/" + encodeURIComponent(id) + "/",
+        lastmod: String(page.lastmod || "").slice(0, 10) || indexLast || STATIC_LASTMOD
+      });
+    }
+    if (urls.length) return urls;
+  } catch {}
+  try {
+    const names = await readdir(join(ROOT, "exchange"));
+    const ids = names.filter((name) => /^[A-Za-z0-9_-]{1,80}$/.test(name));
+    if (ids.length) urls.push({ loc: ORIGIN + "/exchange/", lastmod: STATIC_LASTMOD });
+    for (const id of ids) {
+      urls.push({ loc: ORIGIN + "/exchange/" + encodeURIComponent(id) + "/", lastmod: STATIC_LASTMOD });
+    }
+  } catch {}
+  return urls;
 }
 
 function listingCards(props) {

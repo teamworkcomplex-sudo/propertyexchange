@@ -460,6 +460,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
 .dsec h3{font-size:1.1rem;margin:0 0 12px}
 .contact-card{position:sticky;top:88px;display:grid;gap:14px}
 .contact-card .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.share-row{display:grid;grid-template-columns:1fr;gap:8px}
+.share-row .btn{width:100%}
 .amen{display:flex;flex-wrap:wrap;gap:8px}
 .amen span{background:var(--p50);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:.86rem}
 
@@ -1532,6 +1534,66 @@ function telLink(num){
 }
 function waMsg(item){ return "Hello, I saw \"" + item.title + "\" on Property Exchange and I'm interested in an exchange."; }
 
+/* Static SEO pages live at /exchange/<id>/. New ads posted before the next
+   static build keep the hash URL so a share never 404s. */
+let staticExchangeIds = null;
+let staticExchangeIdsPromise = null;
+function loadStaticExchangeIds(){
+  if (staticExchangeIds) return Promise.resolve(staticExchangeIds);
+  if (staticExchangeIdsPromise) return staticExchangeIdsPromise;
+  staticExchangeIdsPromise = fetch("/exchange/ids.json", { cache: "no-store" })
+    .then(res => res.ok ? res.json() : { ids: [] })
+    .then(data => {
+      const ids = Array.isArray(data && data.ids) ? data.ids : [];
+      staticExchangeIds = {};
+      ids.forEach(id => { if (safeListingId(id)) staticExchangeIds[id] = true; });
+      return staticExchangeIds;
+    })
+    .catch(() => {
+      staticExchangeIds = {};
+      return staticExchangeIds;
+    });
+  return staticExchangeIdsPromise;
+}
+function listingShareUrl(id){
+  const safe = safeListingId(id);
+  if (safe && staticExchangeIds && staticExchangeIds[safe]) {
+    return "https://zameenexchange.com/exchange/" + encodeURIComponent(safe) + "/";
+  }
+  return "https://zameenexchange.com/#detail/" + encodeURIComponent(id || "");
+}
+async function shareListing(kind, id){
+  await loadStaticExchangeIds();
+  const item = findListing(id);
+  const url = listingShareUrl(id);
+  const title = (item && item.title) || "Property exchange listing";
+  const text = title + " — " + url;
+  if (kind === "copy") {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(url);
+      else {
+        const box = document.createElement("textarea");
+        box.value = url;
+        document.body.appendChild(box);
+        box.select();
+        document.execCommand("copy");
+        box.remove();
+      }
+      toast("Link copied");
+    } catch (e) {
+      toast(url, 6000);
+    }
+    return;
+  }
+  if (kind === "wa") {
+    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
+    return;
+  }
+  if (kind === "fb") {
+    window.open("https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(url), "_blank", "noopener");
+  }
+}
+
 function toast(msg, ms){
   const el = $("toast");
   el.textContent = msg;
@@ -2028,6 +2090,11 @@ function renderDetail(id){
           '<div class="row">' +
             '<a class="btn btn-wa" id="detailWa" href="'+waLink(item.whatsapp, waMsg(item))+'" target="_blank" rel="noopener noreferrer">WhatsApp</a>' +
             '<a class="btn btn-call" id="detailCall" href="'+telLink(item.whatsapp)+'">📞 Call</a>' +
+          '</div>' +
+          '<div class="share-row">' +
+            '<button type="button" class="btn btn-ghost" data-share="copy" data-id="'+esc(item.id)+'">Copy link</button>' +
+            '<button type="button" class="btn btn-ghost" data-share="wa" data-id="'+esc(item.id)+'">WhatsApp share</button>' +
+            '<button type="button" class="btn btn-ghost" data-share="fb" data-id="'+esc(item.id)+'">Facebook share</button>' +
           '</div>' +
           '<button type="button" class="btn btn-ghost'+(compared?" on":"")+'" data-compare="'+esc(item.id)+'">'+(compared?"Remove from compare":"Add to compare")+'</button>' +
         '</div>' +
@@ -3326,6 +3393,7 @@ function bind(){
   });
   bootOwnerAuth();
   bootExchangeListings();
+  loadStaticExchangeIds();
   $("signupForm").addEventListener("submit", onSignup);
   $("navLogout").addEventListener("click", logout);
   $("tabLogin").addEventListener("click", () => {
@@ -3343,6 +3411,12 @@ function bind(){
   $("detailBox").addEventListener("click", e => {
     const t = e.target.closest("[data-lb]");
     if (t) { openLightbox(+t.getAttribute("data-lb")); return; }
+    const shareBtn = e.target.closest("[data-share]");
+    if (shareBtn) {
+      e.preventDefault();
+      shareListing(shareBtn.getAttribute("data-share"), shareBtn.getAttribute("data-id"));
+      return;
+    }
     if (e.target.closest("[data-compare]")) onGridClick(e);
   });
   $("btnExport").addEventListener("click", () => {
