@@ -20,6 +20,11 @@ rules_version = '2';
 //   so a leftover session cannot be reused by anyone else. Rules read that new session, and the
 //   listing created in the same batch, with existsAfter() / getAfter(). The editor doc itself
 //   was written earlier, so it is still read with exists() / get().
+//   Updates must NOT call exchangeBodyOk() again. That re-reads every stored JPEG. Together with
+//   the editor-session reads, Firestore stops at 1000 evaluated expressions and denies the write
+//   (the client only sees permission-denied, and access/session is never created). An update may
+//   change only the mutable keys below. Unchanged photos are not inspected again. boundAt,
+//   createdAt, ownerId, ownerEmail, ownerName and localId cannot be added, removed or modified.
 //   Deleting a listing does not remove access/editor. If that same id is published again,
 //   the new publisher may replace the leftover editor token only while the listing is absent
 //   and is created in the same batch. A live listing's editor token cannot be overwritten.
@@ -280,11 +285,6 @@ service cloud.firestore {
         && optionalLocalId(data);
     }
 
-    function sameField(key) {
-      return ((key in request.resource.data) == (key in resource.data))
-        && (!(key in request.resource.data) || request.resource.data[key] == resource.data[key]);
-    }
-
     function editorSessionFresh(listingId) {
       return existsAfter(/databases/$(database)/documents/exchangeListings/$(listingId)/access/session)
         && exists(/databases/$(database)/documents/exchangeListings/$(listingId)/access/editor)
@@ -293,12 +293,49 @@ service cloud.firestore {
           == get(/databases/$(database)/documents/exchangeListings/$(listingId)/access/editor).data.token;
     }
 
-    function posterMayWrite(listingId) {
-      return editorSessionFresh(listingId)
-        && sameField("ownerId")
-        && sameField("ownerEmail")
-        && sameField("ownerName")
-        && sameField("localId");
+    // One diff. Do not call exchangeBodyOk() here, and do not compare photo strings with ==.
+    function exchangeUpdateOk() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return affected.hasOnly([
+          "title", "category", "purpose", "city", "cityOther", "area", "price", "size",
+          "beds", "baths", "furnish", "make", "model", "year", "mileage", "amenities",
+          "photos", "whatsapp", "desc", "wantCategory", "wantCity", "wantCityOther",
+          "wantBudget", "wantNotes", "location", "updatedAt"
+        ])
+        && (!affected.hasAny(["title"]) || (data.title is string && data.title.size() > 0 && data.title.size() <= 140))
+        && (!affected.hasAny(["category"]) || isCategory(data.category))
+        && (!affected.hasAny(["purpose"]) || data.purpose == "exchange")
+        && (!affected.hasAny(["city"]) || (data.city is string && data.city.size() > 0 && data.city.size() <= 80))
+        && (!affected.hasAny(["cityOther"]) || (data.cityOther is string && data.cityOther.size() <= 80))
+        && (!affected.hasAny(["city", "cityOther"]) || data.city != "Other" || data.cityOther.size() > 0)
+        && (!affected.hasAny(["area"]) || (data.area is string && data.area.size() <= 120))
+        && (!affected.hasAny(["price"]) || (data.price is string && data.price.size() <= 80))
+        && (!affected.hasAny(["size"]) || (data.size is string && data.size.size() <= 80))
+        && (!affected.hasAny(["beds"]) || (data.beds is string && data.beds.size() <= 8))
+        && (!affected.hasAny(["baths"]) || (data.baths is string && data.baths.size() <= 8))
+        && (!affected.hasAny(["furnish"]) || (data.furnish is string && data.furnish.size() <= 24))
+        && (!affected.hasAny(["make"]) || (data.make is string && data.make.size() <= 40))
+        && (!affected.hasAny(["model"]) || (data.model is string && data.model.size() <= 40))
+        && (!affected.hasAny(["year"]) || (data.year is string && data.year.size() <= 8))
+        && (!affected.hasAny(["mileage"]) || (data.mileage is string && data.mileage.size() <= 16))
+        && (!affected.hasAny(["amenities"]) || amenitiesOk(data.amenities))
+        && (!affected.hasAny(["photos"]) || photosOk(data.photos))
+        && (!affected.hasAny(["whatsapp"]) || (data.whatsapp is string && data.whatsapp.size() <= 20))
+        && (!affected.hasAny(["desc"]) || (data.desc is string && data.desc.size() <= 2000))
+        && (!affected.hasAny(["wantCategory"]) || (
+          data.wantCategory is string && data.wantCategory.size() <= 40
+          && (data.wantCategory == "" || isCategory(data.wantCategory))
+        ))
+        && (!affected.hasAny(["wantCity"]) || (data.wantCity is string && data.wantCity.size() <= 80))
+        && (!affected.hasAny(["wantCityOther"]) || (data.wantCityOther is string && data.wantCityOther.size() <= 80))
+        && (!affected.hasAny(["wantBudget"]) || (data.wantBudget is string && data.wantBudget.size() <= 120))
+        && (!affected.hasAny(["wantNotes"]) || (data.wantNotes is string && data.wantNotes.size() <= 2000))
+        && (!affected.hasAny(["wantCategory", "wantCity", "wantNotes"]) || (
+          data.wantCategory.size() > 0 || data.wantCity.size() > 0 || data.wantNotes.size() > 0
+        ))
+        && (!affected.hasAny(["location"]) || locationOk(data))
+        && (!affected.hasAny(["updatedAt"]) || isMillis(data.updatedAt));
     }
 
     match /users/{uid} {
@@ -375,11 +412,10 @@ service cloud.firestore {
         && request.resource.data.boundAt == request.time
         && (!claimsOwnerMailbox(request.resource.data) || isVerifiedOwner());
 
-      // Owner can edit any ad. The poster can edit only their own (session token).
-      allow update: if exchangeBodyOk(request.resource.data)
-        && sameField("boundAt")
-        && sameField("createdAt")
-        && (isVerifiedOwner() || posterMayWrite(listingId));
+      // Owner can edit any ad. The poster can edit only their own (fresh session token).
+      // Immutable server fields are protected by exchangeUpdateOk()'s affected-key list.
+      allow update: if exchangeUpdateOk()
+        && (isVerifiedOwner() || editorSessionFresh(listingId));
 
       allow delete: if isVerifiedOwner() || editorSessionFresh(listingId);
 
