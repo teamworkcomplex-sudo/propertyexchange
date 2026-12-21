@@ -2796,19 +2796,25 @@ function sanitizeExchangeWrite(payload){
   if (isFirestoreTimestamp(payload.boundAt)) body.boundAt = payload.boundAt;
   return body;
 }
+/* Fields the update rule allows to change. boundAt, createdAt, ownerId, ownerEmail,
+   ownerName and localId stay on the server so a client timestamp or mailbox cannot drift. */
+const EXCHANGE_MUTABLE_KEYS = [
+  "title", "category", "purpose", "city", "cityOther", "area", "price", "size",
+  "beds", "baths", "furnish", "make", "model", "year", "mileage", "amenities",
+  "photos", "whatsapp", "desc", "wantCategory", "wantCity", "wantCityOther",
+  "wantBudget", "wantNotes", "location", "updatedAt"
+];
 function buildUpdateBody(previous, payload){
   previous = previous || {};
-  const body = sanitizeExchangeWrite(payload);
-  const createdAt = exactMillis(previous.createdAt);
-  if (createdAt) body.createdAt = createdAt;
+  const full = sanitizeExchangeWrite(payload);
+  const body = {};
+  EXCHANGE_MUTABLE_KEYS.forEach(key => {
+    if (key === "location" || key === "updatedAt") return;
+    if (Object.prototype.hasOwnProperty.call(full, key)) body[key] = full[key];
+  });
   body.updatedAt = asMillis((payload && payload.updatedAt) || Date.now());
-  if (isFirestoreTimestamp(previous.boundAt)) body.boundAt = previous.boundAt;
-  else delete body.boundAt;
-  if (typeof previous.localId === "string" && clip(previous.localId, 80)) {
-    body.localId = clip(previous.localId, 80);
-  } else {
-    delete body.localId;
-  }
+  const location = validListingLocation(payload && payload.location);
+  if (location) body.location = location;
   return body;
 }
 async function payloadFromForm(data, meta){
@@ -2862,29 +2868,32 @@ async function createExchangeListing(id, payload){
     return await commitListingCreate(retryId, body);
   }
 }
+function listingPatch(previous, payload){
+  const body = buildUpdateBody(previous, payload);
+  if (validListingLocation(previous && previous.location) && !Object.prototype.hasOwnProperty.call(body, "location")) {
+    body.location = fsFns.deleteField();
+  }
+  return body;
+}
 async function updateExchangeListing(previous, payload){
   await ensureFirestore();
   await prepareExchangeWrite();
   const ref = fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, previous.id);
-  const body = buildUpdateBody(previous, payload);
+  const body = listingPatch(previous, payload);
   const user = liveOwnerUser();
   if (user) {
-    if (!body.boundAt) throw new Error("no-token");
-    await fsFns.setDoc(ref, body);
+    await fsFns.updateDoc(ref, body);
     try { await refreshLiveListing(previous.id); } catch (e) {}
     return;
   }
   const token = getEditorToken(previous.id);
-  if (!token || !body.boundAt) throw new Error("no-token");
-  if (typeof previous.ownerId === "string" && previous.ownerId) body.ownerId = previous.ownerId;
-  if (typeof previous.ownerName === "string") body.ownerName = previous.ownerName;
-  if (typeof previous.ownerEmail === "string") body.ownerEmail = previous.ownerEmail;
+  if (!token) throw new Error("no-token");
   const batch = fsFns.writeBatch(firestoreDb);
   batch.set(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, previous.id, "access", "session"), {
     token: token,
     at: fsFns.serverTimestamp()
   });
-  batch.set(ref, body);
+  batch.update(ref, body);
   await batch.commit();
   try { await refreshLiveListing(previous.id); } catch (e) {}
 }
@@ -2977,8 +2986,8 @@ function normalizeFromCloud(snapDoc){
   const item = Object.assign({ id: snapDoc.id }, data);
   if (item.createdAt && typeof item.createdAt.toMillis === "function") item.createdAt = item.createdAt.toMillis();
   if (item.updatedAt && typeof item.updatedAt.toMillis === "function") item.updatedAt = item.updatedAt.toMillis();
-  /* Keep the original Firestore Timestamp. Converting boundAt to millis/Date
-     makes sameField("boundAt") fail with permission-denied on every edit. */
+  /* Keep the original Firestore Timestamp on the in-memory ad. Saves do not
+     write boundAt back; the update rule rejects any change to it. */
   const boundAt = data.boundAt;
   const migrated = migrateListings([item]);
   if (!migrated.list.length) return null;
@@ -3573,6 +3582,7 @@ window.__PE__ = {
   setAddLocation(loc){ addLocation = loc; },
   buildExchangePayload, fitListingPhotos, payloadFromForm, sanitizeExchangeWrite,
   buildUpdateBody, normalizeFromCloud, unpublishedLocalListings, clearSavedDrafts,
+  fillAddForm, collectAddForm, EXCHANGE_MUTABLE_KEYS,
   firestoreErrorMessage, jpegPhotoOk, httpsPhotoOk, photosByteLength,
   PHOTOS_BYTES_BUDGET, maybeAutoMigrate: null
 };

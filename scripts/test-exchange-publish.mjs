@@ -15,8 +15,10 @@ const LIVE_IDS = [
   "u-mx3m4tbu-86fada51",
   "u-mxvh6m4r-cc533c18",
   "u-mxwdxg02-9ca04b33",
-  "u-mxxqv4bd-ee53cc8e"
+  "u-mxxqv4bd-ee53cc8e",
+  "u-mxxsdzcq-9e22e7a7"
 ];
+const IMMUTABLE_UPDATE_KEYS = ["boundAt", "createdAt", "ownerId", "ownerEmail", "ownerName", "localId"];
 const CATEGORIES = [
   "house", "apartment", "plot", "cplot", "shop", "office", "factory",
   "warehouse", "agri", "farmhouse", "car", "bike", "truck", "other"
@@ -189,7 +191,8 @@ async function main() {
       await page.goto(origin + "/#search", { waitUntil: "domcontentloaded", timeout: 60000 });
       await page.waitForFunction(() => window.__PE__ && window.__PE__.getListingsStatus() === "ready", { timeout: 30000 });
       const searchCards = await page.$$eval("#listingGrid .card", els => els.map(el => el.getAttribute("data-id")));
-      assert(searchCards.length === 5, "search page renders 5 live ads, got " + searchCards.length);
+      assert(searchCards.length === listings.length, "search page renders every live ad, got " + searchCards.length + " cards and " + listings.length + " cached");
+      assert(searchCards.length >= LIVE_IDS.length, "search page includes the known live ads, got " + searchCards.length);
       await page.goto(origin + "/#detail/u-mxxqv4bd-ee53cc8e", { waitUntil: "domcontentloaded", timeout: 60000 });
       await page.waitForFunction(() => {
         const box = document.getElementById("detailBox");
@@ -200,8 +203,8 @@ async function main() {
       await page.goto(origin + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
       await page.waitForFunction(() => window.__PE__ && window.__PE__.getListingsStatus() === "ready", { timeout: 30000 });
       assert(status === "ready", "homepage listings status is ready");
-      assert(listings.length === 5, "homepage cache has 5 live ads, got " + listings.length);
-      assert(cards.length === 5, "homepage featured grid renders 5 cards, got " + cards.length);
+      assert(listings.length >= LIVE_IDS.length, "homepage cache includes the known live ads, got " + listings.length);
+      assert(cards.length === Math.min(8, listings.length), "homepage featured grid renders the live ads, got " + cards.length);
       for (const id of LIVE_IDS) {
         assert(listings.some(x => x.id === id), "live listing present: " + id);
         assert(cards.includes(id), "homepage card present: " + id);
@@ -277,9 +280,22 @@ async function main() {
           boundAt,
           ownerId: "QjlHDZJkpNPx2ousIGb0iaL2Vvf2",
           ownerName: "Teamwork Complex",
-          ownerEmail: "owner@example.com"
+          ownerEmail: "teamworkcomplex@gmail.com",
+          location: { lat: 33.7, lng: 73.1 }
         };
-        const previousWithLocalId = Object.assign({}, previousMissingLocalId, { localId: "u-1796008300846" });
+        const previousWithLocalId = Object.assign({}, previousMissingLocalId, {
+          localId: "u-1796008300846",
+          ownerEmail: "abdulahadkhan19890@gmail.com"
+        });
+        const murreePrevious = {
+          id: "u-mxxsdzcq-9e22e7a7",
+          createdAt: 1797888492593,
+          updatedAt: 1797888492593,
+          boundAt,
+          ownerId: "usr-1797888298796",
+          ownerName: "Asi",
+          ownerEmail: "abdulahadkhan19890@gmail.com"
+        };
         const payload = window.__PE__.buildExchangePayload({
           title: "Edited title",
           category: "apartment",
@@ -288,12 +304,53 @@ async function main() {
           photos: []
         }, {
           ownerId: previousMissingLocalId.ownerId,
+          ownerName: previousMissingLocalId.ownerName,
+          ownerEmail: previousMissingLocalId.ownerEmail,
           createdAt: previousMissingLocalId.createdAt,
           updatedAt: Date.now(),
           localId: ""
         });
+        const murreeForm = {
+          title: "5 Marla plot for exchange in murree holiday resort",
+          category: "plot",
+          purpose: "exchange",
+          city: "Other",
+          cityOther: "Murree",
+          area: "Holiday Resort",
+          price: "2500000",
+          size: "5 Marla",
+          beds: "",
+          baths: "",
+          furnish: "",
+          make: "",
+          model: "",
+          year: "",
+          mileage: "",
+          amenities: [],
+          photos: [],
+          whatsapp: "923458514492",
+          desc: "",
+          wantCategory: "apartment",
+          wantCity: "Rawalpindi",
+          wantCityOther: "",
+          wantBudget: "",
+          wantNotes: ""
+        };
         const bodyMissing = window.__PE__.buildUpdateBody(previousMissingLocalId, payload);
         const bodyPresent = window.__PE__.buildUpdateBody(previousWithLocalId, payload);
+        const murreePayload = window.__PE__.buildExchangePayload(murreeForm, {
+          ownerId: murreePrevious.ownerId,
+          ownerName: murreePrevious.ownerName,
+          ownerEmail: murreePrevious.ownerEmail,
+          createdAt: murreePrevious.createdAt,
+          updatedAt: 1797888600000
+        });
+        const murreeBody = window.__PE__.buildUpdateBody(murreePrevious, murreePayload);
+        window.__PE__.fillAddForm(Object.assign({}, murreeForm, {
+          id: murreePrevious.id,
+          ownerId: murreePrevious.ownerId
+        }));
+        const hydrated = window.__PE__.collectAddForm();
         const snap = {
           id: "u-mxxqv4bd-ee53cc8e",
           data() {
@@ -324,7 +381,7 @@ async function main() {
               wantNotes: "Exchange possible with any property",
               ownerId: "QjlHDZJkpNPx2ousIGb0iaL2Vvf2",
               ownerName: "Teamwork Complex",
-              ownerEmail: "owner@example.com",
+              ownerEmail: "teamworkcomplex@gmail.com",
               createdAt,
               updatedAt: createdAt,
               boundAt
@@ -333,25 +390,40 @@ async function main() {
         };
         const normalized = window.__PE__.normalizeFromCloud(snap);
         return {
-          bodyMissing: Object.assign({}, bodyMissing, { boundAt: bodyMissing.boundAt ? "timestamp" : null }),
-          bodyPresent: Object.assign({}, bodyPresent, { boundAt: bodyPresent.boundAt ? "timestamp" : null }),
-          sameBoundAt: bodyMissing.boundAt === boundAt,
-          missingHasBoundAtFn: !!(bodyMissing.boundAt && typeof bodyMissing.boundAt.toMillis === "function"),
+          bodyMissing,
+          bodyPresent,
+          murreeBody,
+          hydrated,
           normalizedBoundAt: normalized && normalized.boundAt === boundAt,
-          normalizedHasLocalId: !!(normalized && Object.prototype.hasOwnProperty.call(normalized, "localId"))
+          normalizedHasLocalId: !!(normalized && Object.prototype.hasOwnProperty.call(normalized, "localId")),
+          mutable: window.__PE__.EXCHANGE_MUTABLE_KEYS.slice()
         };
       }, 1797885932588);
 
-      assert(update.sameBoundAt, "update body keeps the exact boundAt Timestamp object");
-      assert(update.missingHasBoundAtFn, "update body boundAt is still a Timestamp object");
+      function leakedImmutable(body) {
+        return IMMUTABLE_UPDATE_KEYS.filter(key => Object.prototype.hasOwnProperty.call(body, key));
+      }
       assert(update.normalizedBoundAt, "normalizeFromCloud preserves the original boundAt Timestamp");
       assert(!update.normalizedHasLocalId, "normalizeFromCloud deletes absent localId");
-      assert(!Object.prototype.hasOwnProperty.call(update.bodyMissing, "localId"), "update omits localId when previous listing has none");
-      assert(update.bodyPresent.localId === "u-1796008300846", "update keeps previous localId when present");
-      assert(update.bodyMissing.createdAt === 1797885932588, "update keeps exact previous createdAt");
-      const updateIssues = exchangeBodyIssues(update.bodyMissing, { requireBoundAt: false });
-      assert(updateIssues.length === 0, "update payload matches firestore.rules: " + updateIssues.join(", "));
-      assert(update.bodyMissing.boundAt === "timestamp", "serialized update body still reports boundAt");
+      assert(leakedImmutable(update.bodyMissing).length === 0, "update omits immutable fields when localId is absent: " + leakedImmutable(update.bodyMissing).join(","));
+      assert(leakedImmutable(update.bodyPresent).length === 0, "update omits localId and owner fields even when the stored ad has them");
+      assert(!Object.prototype.hasOwnProperty.call(update.bodyMissing, "location"), "cleared location is omitted from the patch so the writer can deleteField it");
+      assert(update.bodyMissing.title === "Edited title", "update patch carries the edited title");
+      assert(update.bodyMissing.createdAt == null, "update patch does not send createdAt");
+      assert(isMillis(update.bodyMissing.updatedAt), "update patch sends a fresh updatedAt");
+      assert(update.murreeBody.city === "Other" && update.murreeBody.cityOther === "Murree", "Murree Other-city edit keeps city and cityOther");
+      assert(update.murreeBody.wantNotes === "" && update.murreeBody.desc === "", "empty wantNotes and desc stay empty when another want field is set");
+      assert(update.murreeBody.wantCategory === "apartment" && update.murreeBody.wantCity === "Rawalpindi", "Murree edit keeps want category and city");
+      assert(leakedImmutable(update.murreeBody).length === 0, "Murree edit does not send owner or timestamp fields");
+      assert(update.hydrated.city === "Other" && update.hydrated.cityOther === "Murree", "Edit form keeps city Other and cityOther Murree");
+      assert(update.hydrated.wantCity === "Rawalpindi" && update.hydrated.wantNotes === "" && update.hydrated.desc === "", "Edit form keeps Rawalpindi and empty notes");
+      const mutableIssues = exchangeBodyIssues(Object.assign({
+        ownerId: "usr-1797888298796",
+        ownerName: "Asi",
+        ownerEmail: "abdulahadkhan19890@gmail.com",
+        createdAt: 1797888492593
+      }, update.murreeBody));
+      assert(mutableIssues.length === 0, "Murree update fields still satisfy exchangeBodyOk aside from server-owned keys: " + mutableIssues.join(", "));
 
       const errMsg = await page.evaluate(() => window.__PE__.firestoreErrorMessage({
         code: "permission-denied",
