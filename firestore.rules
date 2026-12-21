@@ -20,6 +20,9 @@ rules_version = '2';
 //   so a leftover session cannot be reused by anyone else. Rules read that new session, and the
 //   listing created in the same batch, with existsAfter() / getAfter(). The editor doc itself
 //   was written earlier, so it is still read with exists() / get().
+//   Deleting a listing does not remove access/editor. If that same id is published again,
+//   the new publisher may replace the leftover editor token only while the listing is absent
+//   and is created in the same batch. A live listing's editor token cannot be overwritten.
 //
 // Homepage inquiries are not stored in Firestore. They stay in the visitor's browser and
 // are emailed to the owner, so phone numbers from the inquiry form are not world-readable.
@@ -386,6 +389,15 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(["token"])
           && request.resource.data.token is string
           && request.resource.data.token.matches("^[a-f0-9]{32,128}$")
+          && existsAfter(/databases/$(database)/documents/exchangeListings/$(listingId))
+          && getAfter(/databases/$(database)/documents/exchangeListings/$(listingId)).data.boundAt == request.time;
+        // Same-id republish after delete: leftover editor may be replaced only
+        // when the listing is absent now and created in this batch.
+        allow update: if docId == "editor"
+          && request.resource.data.keys().hasOnly(["token"])
+          && request.resource.data.token is string
+          && request.resource.data.token.matches("^[a-f0-9]{32,128}$")
+          && !exists(/databases/$(database)/documents/exchangeListings/$(listingId))
           && existsAfter(/databases/$(database)/documents/exchangeListings/$(listingId))
           && getAfter(/databases/$(database)/documents/exchangeListings/$(listingId)).data.boundAt == request.time;
         allow create, update: if docId == "session"

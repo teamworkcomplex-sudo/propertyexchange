@@ -1333,9 +1333,56 @@ function saveUsers(list){ save(KEYS.users, list); }
 function getSession(){ return load(KEYS.session, null); }
 function setSession(s){ if (s) save(KEYS.session, s); else localStorage.removeItem(KEYS.session); }
 function isLoggedIn(){ return !!getSession(); }
+function liveOwnerUser(){
+  try {
+    const user = firebaseAuth && firebaseAuth.currentUser;
+    return isAllowlistedAdmin(user) ? user : null;
+  } catch (e) {
+    return null;
+  }
+}
 function isAdmin(){
-  const s = getSession();
-  return !!(ownerAuthReady && s && s.role === "admin" && s.provider === "google");
+  return !!(ownerAuthReady && liveOwnerUser());
+}
+function claimsOwnerMailbox(email){
+  return String(email || "").trim().toLowerCase() === String(CONFIG.OWNER_EMAIL).toLowerCase();
+}
+function syncOwnerSession(){
+  if (!ownerAuthReady) return;
+  const user = liveOwnerUser();
+  if (user) grantOwnerSession(user);
+  else clearAdminSession();
+}
+function waitForOwnerAuth(){
+  if (ownerAuthReady) return Promise.resolve();
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (ownerAuthReady || Date.now() - started > 8000) {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 40);
+  });
+}
+async function prepareExchangeWrite(){
+  try { await ensureFirebaseAuth(); } catch (e) {}
+  try {
+    if (firebaseAuth && typeof firebaseAuth.authStateReady === "function") {
+      await firebaseAuth.authStateReady();
+    }
+  } catch (e) {}
+  await waitForOwnerAuth();
+  syncOwnerSession();
+  const user = liveOwnerUser();
+  if (user && typeof user.getIdToken === "function") {
+    try { await user.getIdToken(); } catch (e) {}
+  }
+  return user;
+}
+function isPermissionDenied(err){
+  const code = String((err && (err.code || err.message)) || "");
+  return code.indexOf("permission-denied") >= 0 || code.indexOf("insufficient") >= 0;
 }
 
 /* ===== email ===== */
@@ -2300,6 +2347,7 @@ function validateAdd(item){
 
 async function onAddSubmit(e){
   e.preventDefault();
+  await prepareExchangeWrite();
   const session = getSession();
   if (!session) { afterLoginHash = "add"; location.hash = "login"; return; }
   const data = collectAddForm();
@@ -2343,8 +2391,8 @@ async function onAddSubmit(e){
       item = Object.assign({ id: previous.id }, payload);
     } else {
       const id = makeListingId();
-      await createExchangeListing(id, payload);
-      item = Object.assign({ id: id }, payload);
+      const savedId = await createExchangeListing(id, payload);
+      item = Object.assign({ id: savedId }, payload);
     }
   } catch (ex) {
     $("addError").textContent = firestoreErrorMessage(ex, previous ? "update" : "publish");
@@ -2544,7 +2592,7 @@ function buildExchangePayload(data, meta){
   }
   const localId = clip(meta.localId, 80);
   if (localId) payload.localId = localId;
-  if (payload.ownerEmail.toLowerCase() === String(CONFIG.OWNER_EMAIL).toLowerCase() && !isAdmin()) payload.ownerEmail = "";
+  if (claimsOwnerMailbox(payload.ownerEmail) && !liveOwnerUser()) payload.ownerEmail = "";
   if (data.location && isFinite(Number(data.location.lat)) && isFinite(Number(data.location.lng))) {
     const lat = Number(data.location.lat), lng = Number(data.location.lng);
     if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) payload.location = { lat: lat, lng: lng };
@@ -2599,8 +2647,7 @@ async function refreshLiveListing(id){
   const snap = await fsFns.getDoc(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id));
   if (snap.exists()) rememberLiveListing(snap);
 }
-async function createExchangeListing(id, payload){
-  await ensureFirestore();
+async function commitListingCreate(id, payload){
   const token = newEditorToken();
   const ref = fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id);
   const batch = fsFns.writeBatch(firestoreDb);
@@ -2611,8 +2658,33 @@ async function createExchangeListing(id, payload){
   try { await refreshLiveListing(id); } catch (e) {}
   return id;
 }
+async function createExchangeListing(id, payload){
+  await ensureFirestore();
+  await prepareExchangeWrite();
+  const body = Object.assign({}, payload);
+  if (claimsOwnerMailbox(body.ownerEmail) && !liveOwnerUser()) body.ownerEmail = "";
+  try {
+    return await commitListingCreate(id, body);
+  } catch (err) {
+    if (!isPermissionDenied(err)) throw err;
+    try {
+      const existing = await fsFns.getDoc(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id));
+      if (existing.exists()) {
+        rememberLiveListing(existing);
+        return id;
+      }
+    } catch (e) {}
+    /* A deleted ad can leave access/editor behind, and a stale owner flag can
+       stamp ownerEmail without a Firebase token. Retry once with a fresh id
+       and without claiming the owner mailbox unless Google sign-in is live. */
+    if (claimsOwnerMailbox(body.ownerEmail) && !liveOwnerUser()) body.ownerEmail = "";
+    const retryId = makeListingId();
+    return await commitListingCreate(retryId, body);
+  }
+}
 async function updateExchangeListing(previous, payload){
   await ensureFirestore();
+  await prepareExchangeWrite();
   const ref = fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, previous.id);
   const body = Object.assign({}, payload, {
     createdAt: asMillis(previous.createdAt || payload.createdAt),
@@ -2621,8 +2693,8 @@ async function updateExchangeListing(previous, payload){
   if (previous.boundAt) body.boundAt = previous.boundAt;
   if (previous.localId) body.localId = clip(previous.localId, 80);
   else delete body.localId;
-  const user = firebaseAuth && firebaseAuth.currentUser;
-  if (user && isAllowlistedAdmin(user)) {
+  const user = liveOwnerUser();
+  if (user) {
     if (!body.boundAt) throw new Error("no-token");
     await fsFns.setDoc(ref, body);
     try { await refreshLiveListing(previous.id); } catch (e) {}
@@ -2644,10 +2716,13 @@ async function updateExchangeListing(previous, payload){
 }
 async function deleteExchangeListing(id){
   await ensureFirestore();
+  await prepareExchangeWrite();
   const ref = fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id);
-  const user = firebaseAuth && firebaseAuth.currentUser;
-  if (user && isAllowlistedAdmin(user)) {
+  const user = liveOwnerUser();
+  if (user) {
     await fsFns.deleteDoc(ref);
+    try { await fsFns.deleteDoc(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id, "access", "editor")); } catch (e) {}
+    try { await fsFns.deleteDoc(fsFns.doc(firestoreDb, EXCHANGE_COLLECTION, id, "access", "session")); } catch (e) {}
     listingsCache = listingsCache.filter(x => x.id !== id);
     return;
   }
@@ -2726,6 +2801,7 @@ function normalizeFromCloud(snapDoc){
 }
 async function publishSavedAds(items){
   if (migrateBusy) return;
+  await prepareExchangeWrite();
   if (!isLoggedIn()) { location.hash = "login"; return; }
   migrateBusy = true;
   paintListingsChrome();
@@ -2750,8 +2826,9 @@ async function publishSavedAds(items){
           updatedAt: Date.now(),
           localId: String(raw.id || id)
         });
-        await createExchangeListing(id, payload);
+        const savedId = await createExchangeListing(id, payload);
         seen[id] = true;
+        seen[savedId] = true;
         if (raw.id) seen[raw.id] = true;
         published++;
       } catch (err) {
@@ -2837,6 +2914,9 @@ let firestoreBoot = null;
 let listingsBooted = false;
 let ownerAuthReady = false;
 let ownerSignInAttempt = false;
+function markOwnerAuthReady(){
+  ownerAuthReady = true;
+}
 
 function adminAllowlist(){
   return [CONFIG.OWNER_EMAIL].map(e => String(e || "").trim().toLowerCase()).filter(Boolean);
@@ -2920,7 +3000,7 @@ async function bootOwnerAuth(){
       if (isAllowlistedAdmin(user)) {
         ownerSignInAttempt = false;
         grantOwnerSession(user);
-        ownerAuthReady = true;
+        markOwnerAuthReady();
         refreshAfterAuth(true);
         return;
       }
@@ -2931,12 +3011,12 @@ async function bootOwnerAuth(){
         try { await authFns.signOut(firebaseAuth); } catch (e) {}
       }
       clearAdminSession();
-      ownerAuthReady = true;
+      markOwnerAuthReady();
       refreshAfterAuth(false);
     });
   } catch (e) {
     clearAdminSession();
-    ownerAuthReady = true;
+    markOwnerAuthReady();
     refreshAfterAuth(false);
   }
 }
