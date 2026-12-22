@@ -196,7 +196,7 @@ async function main() {
       await page.goto(origin + "/#detail/u-mxxqv4bd-ee53cc8e", { waitUntil: "domcontentloaded", timeout: 60000 });
       await page.waitForFunction(() => {
         const box = document.getElementById("detailBox");
-        return box && /Shah Allah ditta/i.test(box.textContent || "");
+        return box && /F 17 Islamabad/i.test(box.textContent || "");
       }, { timeout: 15000 });
       const toastText = await page.$eval("#toast", el => el.textContent || "");
       assert(!/Firestore blocked this/i.test(toastText), "opening the F-17 ad does not show the old Firestore blocked popup");
