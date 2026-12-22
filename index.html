@@ -331,6 +331,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
 .empty{text-align:center;padding:48px 16px;color:var(--muted);background:#fff;border:1px dashed var(--p200);border-radius:var(--r)}
 .listings-status{margin:0 0 16px;padding:12px 14px;border-radius:12px;background:#fff;border:1px solid var(--p200);color:var(--p800);font-weight:600}
 .listings-status.err{background:#fff1f2;border-color:#fecdd3;color:var(--danger)}
+.listings-status.slow{background:#fffbeb;border-color:#fde68a;color:#92400e}
+.listings-status .btn{margin-inline-start:8px;padding:6px 10px;font-size:.82rem}
+#main:focus{outline:none}
 .migrate-box{margin:0 0 16px;padding:14px 16px;border-radius:14px;background:#fff;border:1px solid var(--gold);box-shadow:var(--s1);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .migrate-box p{margin:0;color:var(--ink2);flex:1;min-width:min(100%,220px)}
 .migrate-actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -603,7 +606,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p500);bo
     <a href="terms.html">Terms</a>
   </div>
 </nav>
-<main id="main">
+<main id="main" tabindex="-1">
 
 <!-- HOME -->
 <section class="page active" id="page-home">
@@ -1480,8 +1483,15 @@ function migrateListings(list){
 let listingsCache = [];
 let listingsStatus = "loading";
 let listingsError = "";
+let listingsSlow = false;
+let listingsSlowTimer = 0;
 let migrateBusy = false;
 let lastDetailStamp = "";
+const LISTINGS_SLOW_MS = 15000;
+const APP_PAGES = {
+  home: 1, search: 1, browse: 1, add: 1, compare: 1, "my-listings": 1,
+  leads: 1, detail: 1, login: 1, guides: 1, faq: 1, main: 1
+};
 
 function getListings(){ return listingsCache; }
 function readLocalListings(){
@@ -2921,8 +2931,13 @@ async function deleteExchangeListing(id){
   listingsCache = listingsCache.filter(x => x.id !== id);
 }
 function statusBlock(){
-  if (listingsStatus === "loading") return '<div class="listings-status">Loading live exchange listings…</div>';
-  if (listingsStatus === "error") return '<div class="listings-status err">'+esc(listingsError)+'</div>';
+  if (listingsStatus === "loading") {
+    if (listingsSlow) {
+      return '<div class="listings-status slow">Live listings are still loading on this connection. They will appear as soon as they arrive. <button type="button" class="btn btn-ghost" data-refresh-listings="1">Refresh</button></div>';
+    }
+    return '<div class="listings-status">Loading live exchange listings…</div>';
+  }
+  if (listingsStatus === "error") return '<div class="listings-status err">'+esc(listingsError)+' <button type="button" class="btn btn-ghost" data-refresh-listings="1">Refresh</button></div>';
   return "";
 }
 function migrateBlock(){
@@ -2970,9 +2985,14 @@ function paintListingsChrome(){
     if (el) el.innerHTML = migrateBlock();
   });
 }
+function visiblePage(){
+  const active = document.querySelector(".page.active");
+  if (active && active.id) return active.id.replace(/^page-/, "");
+  return currentPage();
+}
 function onListingsChanged(){
   paintListingsChrome();
-  const page = currentPage();
+  const page = visiblePage();
   if (page === "detail") {
     const id = decodeURIComponent((location.hash || "").replace(/^#detail\//, ""));
     if (detailStamp(id) !== lastDetailStamp) renderDetail(id);
@@ -2980,6 +3000,31 @@ function onListingsChanged(){
     return;
   }
   if (page === "home" || page === "search" || page === "my-listings" || page === "compare") rerenderCurrent();
+}
+function applyExchangeSnapshot(snap){
+  const docs = (snap && snap.docs) || [];
+  const fromCache = !!(snap && snap.metadata && snap.metadata.fromCache);
+  /* An empty cache snapshot can arrive before the server copy. Keep waiting
+     so a first visit does not flash “no listings” and a later server snapshot
+     still paints the ads. Cached ads on a repeat visit can render immediately. */
+  if (fromCache && docs.length === 0) return;
+  const next = [];
+  docs.forEach(d => {
+    const item = normalizeFromCloud(d);
+    if (item) next.push(item);
+  });
+  next.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  listingsCache = next;
+  listingsStatus = "ready";
+  listingsError = "";
+  listingsSlow = false;
+  if (listingsSlowTimer) { clearTimeout(listingsSlowTimer); listingsSlowTimer = 0; }
+  onListingsChanged();
+}
+function markListingsSlow(){
+  if (listingsStatus !== "loading") return;
+  listingsSlow = true;
+  onListingsChanged();
 }
 function normalizeFromCloud(snapDoc){
   const data = snapDoc.data() || {};
@@ -3051,32 +3096,21 @@ async function bootExchangeListings(){
   listingsBooted = true;
   try {
     await ensureFirestore();
-    fsFns.onSnapshot(fsFns.collection(firestoreDb, EXCHANGE_COLLECTION), snap => {
-      const next = [];
-      snap.docs.forEach(d => {
-        const item = normalizeFromCloud(d);
-        if (item) next.push(item);
-      });
-      next.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      listingsCache = next;
-      listingsStatus = "ready";
-      listingsError = "";
-      onListingsChanged();
-    }, err => {
+    fsFns.onSnapshot(fsFns.collection(firestoreDb, EXCHANGE_COLLECTION), applyExchangeSnapshot, err => {
+      if (listingsStatus === "ready" && listingsCache.length) return;
       listingsStatus = "error";
       listingsError = firestoreErrorMessage(err, "load");
       listingsCache = [];
+      listingsSlow = false;
+      if (listingsSlowTimer) { clearTimeout(listingsSlowTimer); listingsSlowTimer = 0; }
       onListingsChanged();
     });
-    setTimeout(() => {
-      if (listingsStatus !== "loading") return;
-      listingsStatus = "error";
-      listingsError = "Live listings are taking too long. Check your connection and refresh.";
-      onListingsChanged();
-    }, 12000);
+    listingsSlowTimer = setTimeout(markListingsSlow, LISTINGS_SLOW_MS);
   } catch (e) {
     listingsStatus = "error";
     listingsError = "Could not open Firestore. Check your connection and refresh.";
+    listingsSlow = false;
+    if (listingsSlowTimer) { clearTimeout(listingsSlowTimer); listingsSlowTimer = 0; }
     onListingsChanged();
   }
 }
@@ -3145,7 +3179,25 @@ function ensureFirestore(){
         await ensureFirebaseAuth();
         const fs = await import(FIREBASE_FIRESTORE_URL);
         if (!firestoreDb) {
-          firestoreDb = fs.initializeFirestore(firebaseApp, { experimentalAutoDetectLongPolling: true });
+          const settings = { experimentalAutoDetectLongPolling: true };
+          try {
+            if (typeof fs.persistentLocalCache === "function") {
+              const cacheOpts = {};
+              if (typeof fs.persistentMultipleTabManager === "function") {
+                cacheOpts.tabManager = fs.persistentMultipleTabManager();
+              }
+              settings.localCache = fs.persistentLocalCache(cacheOpts);
+            }
+          } catch (e) {}
+          try {
+            firestoreDb = fs.initializeFirestore(firebaseApp, settings);
+          } catch (e) {
+            try {
+              firestoreDb = fs.initializeFirestore(firebaseApp, { experimentalAutoDetectLongPolling: true });
+            } catch (e2) {
+              firestoreDb = fs.getFirestore(firebaseApp);
+            }
+          }
           fsFns = fs;
         }
         return firestoreDb;
@@ -3341,10 +3393,13 @@ function updateAuthUi(){
 }
 
 /* ===== routing ===== */
+function hashPageName(){
+  return ((location.hash || "#home").replace(/^#/, "").split("/")[0]) || "home";
+}
 function currentPage(){
-  let page = ((location.hash || "#home").replace(/^#/, "").split("/")[0]) || "home";
+  let page = hashPageName();
   if (page === "browse") return "search";
-  if (page === "guides" || page === "faq") return "home";
+  if (page === "guides" || page === "faq" || page === "main" || !APP_PAGES[page]) return "home";
   return page;
 }
 
@@ -3354,6 +3409,8 @@ function route(){
   let page = parts[0] || "home";
   let anchor = "";
   if (page === "guides" || page === "faq") { anchor = page; page = "home"; }
+  else if (page === "main") { anchor = "main"; page = "home"; }
+  else if (!APP_PAGES[page]) page = "home";
   if (page === "browse") page = "search";
   const id = parts.slice(1).join("/");
 
@@ -3390,15 +3447,17 @@ function route(){
   renderCompareUi();
   if (anchor) {
     const target = document.getElementById(anchor);
-    if (target) target.scrollIntoView({ block: "start" });
-    else window.scrollTo(0, 0);
+    if (target) {
+      target.scrollIntoView({ block: "start" });
+      if (anchor === "main" && typeof target.focus === "function") target.focus({ preventScroll: true });
+    } else window.scrollTo(0, 0);
   } else {
     window.scrollTo(0, 0);
   }
 }
 
 function rerenderCurrent(){
-  const page = currentPage();
+  const page = visiblePage();
   if (page === "home") renderHome();
   else if (page === "search") renderSearch();
   else if (page === "my-listings") renderMy();
@@ -3509,6 +3568,12 @@ function bind(){
   $("loginForm").addEventListener("submit", onLogin);
   $("ownerGoogleBtn").addEventListener("click", startOwnerGoogleSignIn);
   document.addEventListener("click", e => {
+    const refreshBtn = e.target.closest && e.target.closest("[data-refresh-listings]");
+    if (refreshBtn) {
+      e.preventDefault();
+      location.reload();
+      return;
+    }
     const clearBtn = e.target.closest && e.target.closest("[data-clear-drafts]");
     if (clearBtn) {
       e.preventDefault();
@@ -3575,6 +3640,8 @@ window.__PE__ = {
   getListings, getLeads, getUsers, getSession, getCompare,
   getListingsStatus(){ return listingsStatus; },
   getListingsError(){ return listingsError; },
+  getListingsSlow(){ return listingsSlow; },
+  currentPage, visiblePage, applyExchangeSnapshot,
   recompressDataUrl, PHOTO_MAX_PX, PHOTO_QUALITY, PHOTO_MAX_BYTES,
   getPhotoList(){ return photoList.slice(); },
   getLastNotify(){ return lastNotify; },
